@@ -43,7 +43,7 @@ def safe_address(value):
     # multicast, unspecified, carrier-grade NAT or other reserved ranges.
     return not (a.is_multicast or a.is_unspecified or a.is_link_local or a.is_reserved) and (a.is_global or a.is_loopback or any(a in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
 
-def execute(op,body,origins,tokens,timeout=8,deadline=15):
+def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False):
     op=validate_operation(op,origins,tokens)
     method=op["method"]
     if method=="GET" and body is not None: raise ValueError("GET does not accept a body")
@@ -67,6 +67,8 @@ def execute(op,body,origins,tokens,timeout=8,deadline=15):
         headers={"Accept":"application/json","Accept-Encoding":"identity","Connection":"close"}
         if payload is not None: headers["Content-Type"]="application/json"
         if op["token_alias"]: headers["Authorization"]="Bearer "+tokens[op["token_alias"]]
+        if internal_headers: headers.update(internal_headers)
+        if xml: headers["Accept"]="application/xml,text/xml"
         connection.request(method,op["path"],body=payload,headers=headers)
         response=connection.getresponse()
         # Never follow redirects or expose upstream headers.
@@ -78,7 +80,10 @@ def execute(op,body,origins,tokens,timeout=8,deadline=15):
             chunks.append(chunk);size+=len(chunk)
             if size>MAX_RESPONSE: raise ValueError("API response exceeds 256 KiB")
         data=b"".join(chunks)
-        if not data: result=None
+        if xml:
+            try: result=data.decode("utf-8-sig")
+            except UnicodeError: raise ValueError("Metadata is not UTF-8") from None
+        elif not data: result=None
         else:
             try: result=json.loads(data,parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Invalid JSON")))
             except (ValueError,UnicodeError,RecursionError): raise ValueError("API response is not valid JSON")

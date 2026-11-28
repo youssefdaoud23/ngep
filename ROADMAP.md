@@ -12,6 +12,7 @@
 - [ ] 0.5 follow-up: n8n management API, inbound triggers and execution completion reconciliation.
 - [ ] 0.7: SAP OData discovery, mock SAP service, read-only business object views; then principal propagation and controlled transactional writes.
 - [x] 0.6 source: configured Ollama and compatible cloud provider, validated AI form proposals, human review and atomic draft/table creation.
+- [x] 0.6.1 source: named AI providers, native Claude, OpenAI Responses and Gemini adapters.
 - [ ] 0.6 follow-up: real-model acceptance, iterative editing, prompt templates, usage monitoring, richer event model.
 - [ ] Later: version promotion, export/import, environments, Git integration, security hardening.
 - [ ] Later: mobile/PWA, offline synchronization, multi-tenant isolation and enterprise readiness.

@@ -10,23 +10,46 @@ Allowed types: text, textarea, number, checkbox, email, date, select, heading, p
 Every component needs a nonempty label. Inputs can have required (boolean), help and placeholder (strings). Select needs options (array of distinct nonempty strings). Paragraph uses content (string). Section and columns need children (array of components). Do not add children to other types.
 Keep to 1–10 pages, at most 60 components and at most 4 nested levels. Include at least one input. No IDs, API URLs, existing table IDs, workflow triggers, scripts, credentials, HTML, executable code or external actions. The server assigns IDs and the user decides whether to create a database table. Use the requested language for labels. Only design the form, do not claim that approval processes or external systems are implemented."""
 
+KINDS={"ollama","openai","openai-responses","anthropic","gemini","compatible","cloud"}
+DEFAULTS={"openai":"https://api.openai.com","openai-responses":"https://api.openai.com","anthropic":"https://api.anthropic.com","gemini":"https://generativelanguage.googleapis.com"}
+def validate_provider(key,p):
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}",key) or not isinstance(p,dict): raise ValueError("Invalid AI provider alias")
+    kind=p.get("kind")
+    if kind not in KINDS: raise ValueError("Unsupported AI provider type")
+    dest=api_designer.origin(p.get("origin") or DEFAULTS.get(kind,""))
+    if kind in DEFAULTS and dest!=DEFAULTS[kind]: raise ValueError("Use compatible for custom OpenAI endpoints; native providers require their official origin")
+    model=p.get("model");token=p.get("token","");label=p.get("label",key)
+    if not isinstance(model,str) or not model.strip() or len(model)>200 or any(ord(ch)<32 for ch in model): raise ValueError("Invalid AI model")
+    if not isinstance(label,str) or not label.strip() or len(label)>100: raise ValueError("Invalid AI provider label")
+    if not isinstance(token,str) or len(token)>4096 or any(ord(ch)<33 or ord(ch)>126 for ch in token): raise ValueError("Invalid AI token")
+    if kind not in ("ollama","compatible") and not token: raise ValueError("Cloud AI requires an API token")
+    if (kind!="ollama" and kind!="compatible" or token) and not dest.startswith("https://"): raise ValueError("Cloud AI and credentials require HTTPS")
+    path=p.get("path","/v1/chat/completions")
+    if kind=="compatible":
+        if not isinstance(path,str) or not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*chat/completions",path): raise ValueError("Compatible path must end in /chat/completions")
+    else: path="/v1/chat/completions"
+    limit=p.get("token_limit",4096)
+    if type(limit) is not int or not 512<=limit<=16384: raise ValueError("AI token limit must be 512–16384")
+    param=p.get("token_parameter","max_completion_tokens" if kind in ("openai","cloud") else "max_tokens")
+    if param not in ("max_tokens","max_completion_tokens"): raise ValueError("Invalid AI token parameter")
+    return {"kind":kind,"origin":dest,"model":model.strip(),"token":token,"label":label.strip(),"path":path,"token_limit":limit,"token_parameter":param,"json_mode":p.get("json_mode",True) is True}
+
 def config():
-    out={}
+    raw=json.loads(os.getenv("NGEP_AI_PROVIDERS_JSON","{}") or "{}")
+    if not isinstance(raw,dict) or len(raw)>20: raise ValueError("Invalid AI provider catalog")
+    out={key:validate_provider(key,p) for key,p in raw.items()}
     for name,kind in (("OLLAMA","ollama"),("CLOUD","cloud")):
         prefix="NGEP_AI_"+name+"_"
-        raw=os.getenv(prefix+"ORIGIN","").strip()
+        origin=os.getenv(prefix+"ORIGIN","").strip()
         model=os.getenv(prefix+"MODEL","").strip()
         token=os.getenv(prefix+"TOKEN","")
-        if not raw and not model and not token: continue
-        dest=api_designer.origin(raw)
-        if not model or len(model)>200 or any(ord(ch)<32 for ch in model): raise ValueError("Invalid AI model")
-        if kind=="cloud" and (not dest.startswith("https://") or not token): raise ValueError("Cloud AI requires HTTPS and a bearer token")
-        if token and (not dest.startswith("https://") or len(token)>4096 or any(ord(ch)<33 or ord(ch)>126 for ch in token)): raise ValueError("Invalid AI token")
-        out[kind]={"kind":kind,"origin":dest,"model":model,"token":token}
+        if not origin and not model and not token: continue
+        if kind in out: raise ValueError("AI provider alias is already configured")
+        out[kind]=validate_provider(kind,{"kind":kind,"origin":origin,"model":model,"token":token,"label":"Ollama" if kind=="ollama" else "Cloud AI"})
     return out
 
 def public_config(providers):
-    return [{"id":key,"label":"Ollama (configured server)" if key=="ollama" else "Cloud AI (external service)","model":p["model"],"external":key=="cloud"} for key,p in providers.items()]
+    return [{"id":key,"label":p["label"],"model":p["model"],"external":p["kind"]!="ollama","kind":p["kind"]} for key,p in providers.items()]
 
 def normalize(raw,validate_schema):
     if not isinstance(raw,dict) or set(raw)-{"name","pages"}: raise ValueError("AI proposal contains unsupported application properties")
@@ -66,23 +89,40 @@ def generate(provider,prompt,validate_schema):
     try:
         messages=[{"role":"system","content":SYSTEM},{"role":"user","content":prompt.strip()}]
         data={"model":provider["model"],"messages":messages,"stream":False}
-        if provider["kind"]=="ollama":
-            path="/api/chat";data.update(format="json",think=False,options={"num_predict":4096,"num_ctx":8192})
+        kind=provider["kind"];limit=provider.get("token_limit",4096);headers=None;token=provider["token"]
+        if kind=="ollama":
+            path="/api/chat";data.update(format="json",think=False,options={"num_predict":limit,"num_ctx":8192})
+        elif kind=="anthropic":
+            path="/v1/messages";data={"model":provider["model"],"system":SYSTEM,"messages":[messages[1]],"max_tokens":limit}
+            headers={"anthropic-version":"2023-06-01","x-api-key":token};token=""
+        elif kind=="openai-responses":
+            path="/v1/responses";data={"model":provider["model"],"instructions":SYSTEM,"input":prompt.strip(),"text":{"format":{"type":"json_object"}},"max_output_tokens":limit,"store":False}
         else:
-            path="/v1/chat/completions";data.update(response_format={"type":"json_object"},max_completion_tokens=4096)
-        op={"name":"AI generation","origin":provider["origin"],"method":"POST","path":path,"token_alias":"ai" if provider["token"] else ""}
-        result=api_designer.execute(op,data,(provider["origin"],),{"ai":provider["token"]} if provider["token"] else {},timeout=180,deadline=240)
+            path="/v1beta/openai/chat/completions" if kind=="gemini" else provider.get("path","/v1/chat/completions")
+            data[provider.get("token_parameter","max_completion_tokens")]=limit
+            if provider.get("json_mode",True):data["response_format"]={"type":"json_object"}
+        op={"name":"AI generation","origin":provider["origin"],"method":"POST","path":path,"token_alias":"ai" if token else ""}
+        result=api_designer.execute(op,data,(provider["origin"],),{"ai":token} if token else {},timeout=180,deadline=240,internal_headers=headers)
         if not result["ok"]: raise ValueError("AI provider returned HTTP "+str(result["status"]))
         try:
             body=result["data"]
             if provider["kind"]=="ollama":
                 if body.get("done_reason")=="length": raise ValueError("Model output was truncated")
                 content=body["message"]["content"]
+            elif kind=="anthropic":
+                if body.get("stop_reason") not in ("end_turn","stop_sequence"): raise ValueError("Incomplete Claude response")
+                content="".join(x["text"] for x in body["content"] if x.get("type")=="text")
+            elif kind=="openai-responses":
+                if body.get("status")!="completed": raise ValueError("Incomplete Responses output")
+                content="".join(x["text"] for item in body["output"] if item.get("type")=="message" for x in item["content"] if x.get("type")=="output_text")
             else:
                 choice=body["choices"][0]
                 if choice.get("finish_reason") not in (None,"stop"): raise ValueError("Model did not complete a JSON proposal")
                 content=choice["message"]["content"]
             if not isinstance(content,str) or len(content)>100000: raise ValueError("Invalid AI output")
+            content=content.strip()
+            if content.startswith("```") and content.endswith("```"):
+                content=re.sub(r"^```(?:json)?\s*|\s*```$","",content,flags=re.IGNORECASE)
             raw=json.loads(content)
         except (KeyError,IndexError,TypeError,AttributeError,ValueError,RecursionError):
             raise ValueError("AI did not return a complete JSON application proposal") from None

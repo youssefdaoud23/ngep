@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.1 — 2026-11-28
+Named AI provider catalog with Anthropic Messages, OpenAI Chat Completions and Responses, Gemini, custom compatible endpoints and Ollama. Model selection per generation, HTTPS credential restrictions and explicit external transfer confirmation. Legacy provider settings remain supported.
+
 ## 0.6.0 — 2026-11-28
 NGEP AI workspace: configured Ollama and compatible HTTPS cloud models, JSON form generation, strict proposal validation, human review and optional atomic database/table bindings. No automatic publication or external actions. Previous v0.5.1 API, Docker and full browser regression suite passed. Both AI providers disabled by default; existing NGEP volume and LAN settings unchanged.
 

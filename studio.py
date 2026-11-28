@@ -409,7 +409,7 @@ class Handler(BaseHTTPRequestHandler):
             body=self.body()
             provider=body.get("provider")
             if not isinstance(provider,str) or provider not in AI_PROVIDERS: raise ValueError("Select a configured AI provider")
-            if provider=="cloud" and body.get("confirm_external") is not True: raise ValueError("Confirm sending the prompt to the external AI provider")
+            if AI_PROVIDERS[provider]["kind"]!="ollama" and body.get("confirm_external") is not True: raise ValueError("Confirm sending the prompt to the external AI provider")
             schema=ai_builder.generate(AI_PROVIDERS[provider],body.get("prompt"),validate_schema)
             fields=list(input_fields(schema))
             if not fields: raise ValueError("Generated application has no input components")

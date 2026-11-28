@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.6.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.6.1 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -84,6 +84,18 @@ NGEP_AI_OLLAMA_MODEL=qwen3.5:4b
 The model must already be installed and support Ollama's JSON mode. Do not expose Ollama publicly. localhost inside the NGEP container is not the host. An optional NGEP_AI_OLLAMA_TOKEN requires HTTPS. For a cloud endpoint compatible with /v1/chat/completions and JSON object mode, set NGEP_AI_CLOUD_ORIGIN (HTTPS, origin only), NGEP_AI_CLOUD_MODEL and NGEP_AI_CLOUD_TOKEN. Provider-specific model/parameter compatibility varies; cloud calls may cost money. Do not store tokens in Git. Both providers are disabled by default; configure one or both and run docker compose up -d.
 
 Open NGEP AI, select a provider, describe a business form, generate a proposal and review its preview. Optionally create a new typed table and automatic field mappings; choose a unique table name. Create reviewed draft saves a new unpublished application and optional table atomically. Publish manually in App Designer. Existing apps are never modified by the AI. The model sees only your prompt and static schema instructions, not your database or credentials. Do not include sensitive records in prompts; cloud prompts require explicit confirmation. A configured Ollama endpoint must be trusted (it might itself forward requests). Model output is strictly validated against an allowlisted component subset; no tool calls, scripts, existing integration references or automatic publication. 10–4000 character prompt, one concurrent generation per process, bounded response size and best-effort extended timeout for local models. Automatic table creation requires 1–30 inputs. The model cannot implement real approval logic, SAP integration or arbitrary business rules yet. CI uses mock providers, not live model inference.
+
+### Multiple AI providers
+
+Set a single JSON object in .env to configure several models at once (replace the example model IDs and API keys with ones available in your accounts):
+
+```ini
+NGEP_AI_PROVIDERS_JSON='{"claude":{"kind":"anthropic","model":"YOUR_CLAUDE_MODEL","token":"YOUR_ANTHROPIC_API_KEY"},"openai":{"kind":"openai-responses","model":"YOUR_OPENAI_MODEL","token":"YOUR_OPENAI_API_KEY"},"gemini":{"kind":"gemini","model":"YOUR_GEMINI_MODEL","token":"YOUR_GEMINI_API_KEY"},"local":{"kind":"ollama","origin":"http://192.168.88.50:11434","model":"qwen3.5:4b"}}'
+```
+
+Provider kinds: anthropic (native Messages), openai (Chat Completions), openai-responses (Responses), gemini (OpenAI-compatible Google API), ollama, compatible (custom origin and optional path ending /chat/completions). Compatible servers may set token_parameter to max_tokens or max_completion_tokens and json_mode false if unsupported. All providers support token_limit (512–16384); local context is currently capped at 8192. The legacy Ollama/cloud settings still work. Model availability and JSON support depend on the provider. Select any configured model in NGEP AI without another restart. Keys are not exposed to browsers. Cloud prompts require explicit confirmation for every generation.
+
+Claude Code and Codex CLI are separate coding agents. They can work on this Git repository using their own official authentication. NGEP does not import subscription session tokens, run agents with shell access or embed these CLIs. Direct API keys are the supported application integration; API charges are separate from any chat subscription.
 
 ### Migration from the original installation
 
