@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.2 — 2026-11-28
+Encrypted integration credentials for REST, SAP and n8n; immutable destination binding, rotation and disable, admin UI and scoped REST token validation. Existing environment catalogs remain compatible; external integrations stay operator-approved.
+
 ## 0.8.1 — 2026-11-28
 Encrypted AI provider manager, API-key replacement, provider test, disable/remove, and separate persistent AES-GCM master key volume. Existing environment providers unchanged. v0.8.0 full CI passed. General integration credential vault, TLS and SSO remain pending.
 

@@ -301,19 +301,58 @@ def get_operation(c,ident):
     row=c.execute("SELECT * FROM api_operations WHERE id=?",(ident,)).fetchone()
     return {"id":row["id"],**json.loads(row["definition"]),"created":row["created"]} if row else None
 
+def rest_tokens(c):
+    return VAULT.rest_tokens(c,API_TOKENS)
+
+def integration_bindings():
+    result=[{"kind":"rest_bearer","binding":o,"label":o,"alias":""} for o in API_ORIGINS if o.startswith("https://")]
+    for alias,s in SAP_SERVICES.items():
+        if s.get("credential_alias"):
+            binding=sap_binding(alias,s)
+            for kind in ("sap_basic","sap_bearer"):
+                result.append({"kind":kind,"binding":binding,"label":s["label"],"alias":s["credential_alias"]})
+    for alias,t in WORKFLOW_TARGETS.items():
+        if t.get("credential_alias"):
+            result.append({"kind":"workflow_bearer","binding":workflow_binding(alias,t),"label":alias,"alias":t["credential_alias"]})
+    return result
+
+def sap_binding(alias,service):
+    import hashlib
+    return alias+":"+hashlib.sha256(json.dumps([service["origin"],service["root"],service["client"]],separators=(",",":")).encode()).hexdigest()
+def workflow_binding(alias,target):
+    return alias+":"+automation.fingerprint(target)
+def sap_service(c,alias):
+    s=SAP_SERVICES.get(alias)
+    if not s:return None
+    cred=s.get("credential_alias")
+    if not cred:return s
+    binding=sap_binding(alias,s)
+    for kind in ("sap_basic","sap_bearer"):
+        secret=VAULT.integration_get(c,cred,kind,binding)
+        if secret:return {**s,**secret}
+    raise ValueError("SAP credential missing, disabled or bound to a different service")
+def workflow_targets(c):
+    out={}
+    for alias,t in WORKFLOW_TARGETS.items():
+        cred=t.get("credential_alias")
+        if not cred:out[alias]=t;continue
+        secret=VAULT.integration_get(c,cred,"workflow_bearer",workflow_binding(alias,t))
+        out[alias]={**t,"token":secret["token"] if secret else "","credential_ready":bool(secret)}
+    return out
+
 def check_bindings(c,schema,publishing=False):
     if publishing and schema.get("workflow") and schema.get("workflow_target","default")!="default" and schema["workflow_target"] not in WORKFLOW_TARGETS:
         raise ValueError("Workflow target is not configured")
     for node in all_nodes(schema):
         if node["type"]=="sap_result" and publishing:
-            service=SAP_SERVICES.get(node["service"])
+            service=sap_service(c,node["service"])
             if not service or not node["entity"] or (service["entities"] is not None and node["entity"] not in service["entities"]):raise ValueError("Configure an approved SAP service and entity set")
         if node["type"]=="api_result":
             ident=node.get("operation_id","")
             if not ident and not publishing: continue
             operation=get_operation(c,ident)
             if not operation or operation["method"]!="GET": raise ValueError("Select a GET operation for each API result")
-            if publishing: api_designer.validate_operation(operation,API_ORIGINS,API_TOKENS)
+            if publishing: api_designer.validate_operation(operation,API_ORIGINS,rest_tokens(c))
         if node["type"]=="data_table":
             ident=node.get("table_id","")
             if not ident and not publishing: continue
@@ -445,6 +484,17 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("UPDATE users SET password_hash=?,revision=revision+1 WHERE id=?",(encoded,self.actor["id"]))
                 c.commit()
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if path=="/api/admin/credentials":
+            with db() as c:
+                if method=="GET":return self.respond(200,{"credentials":VAULT.integration_list(c),"bindings":integration_bindings(),"legacy_rest_aliases":sorted(API_TOKENS)})
+                body=self.body()
+                alias,kind,binding=body.get("alias"),body.get("kind"),body.get("binding")
+                if not any(x["kind"]==kind and x["binding"]==binding and (not x["alias"] or x["alias"]==alias) for x in integration_bindings()):
+                    raise ValueError("Select an approved destination and credential alias")
+                c.execute("BEGIN IMMEDIATE")
+                revision=VAULT.integration_save(c,alias,kind,binding,body,API_TOKENS)
+                c.commit()
+                return self.respond(200,{"revision":revision})
         if path=="/api/admin/providers":
             with db() as c:
                 if method=="GET":return self.respond(200,VAULT.catalog(c,AI_PROVIDERS,admin=True))
@@ -493,7 +543,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200,sap_connector.public_catalog(SAP_SERVICES))
         sap_match=re.fullmatch(r"/api/sap/services/([a-zA-Z0-9_-]{1,64})/(metadata|read)",path)
         if sap_match:
-            alias,action=sap_match.groups();service=SAP_SERVICES.get(alias)
+            alias,action=sap_match.groups()
+            with db() as c:service=sap_service(c,alias)
             if not service:return self.respond(404,{"error":"SAP service not configured"})
             if method=="GET" and action=="metadata":return self.respond(200,sap_connector.metadata(service))
             if method=="POST" and action=="read":
@@ -542,12 +593,12 @@ class Handler(BaseHTTPRequestHandler):
                 c.commit()
             return self.respond(201,{"id":ident,"table_id":table_id})
         if method=="GET" and path=="/api/connections/config":
-            return self.respond(200,{"origins":API_ORIGINS,"token_aliases":sorted(API_TOKENS)})
+            with db() as c:return self.respond(200,{"origins":API_ORIGINS,"token_aliases":sorted(rest_tokens(c))})
         if path=="/api/connections":
             with db() as c:
                 if method=="GET":
                     return self.respond(200,[{"id":r["id"],**json.loads(r["definition"]),"created":r["created"]} for r in c.execute("SELECT * FROM api_operations ORDER BY name")])
-                operation=api_designer.validate_operation(self.body(),API_ORIGINS,API_TOKENS)
+                operation=api_designer.validate_operation(self.body(),API_ORIGINS,rest_tokens(c))
                 c.execute("BEGIN IMMEDIATE")
                 if c.execute("SELECT count(*) FROM api_operations").fetchone()[0]>=100: raise ValueError("Maximum 100 API operations")
                 if c.execute("SELECT 1 FROM api_operations WHERE name=?",(operation["name"],)).fetchone(): return self.respond(409,{"error":"Operation name already exists"})
@@ -564,7 +615,8 @@ class Handler(BaseHTTPRequestHandler):
             if method=="POST" and action=="run":
                 body=self.body()
                 if operation["method"]!="GET" and body.get("confirm") is not True: return self.respond(400,{"error":"Explicit confirmation required for non-GET operations"})
-                return self.respond(200,api_designer.execute(operation,body.get("body"),API_ORIGINS,API_TOKENS))
+                with db() as c:tokens=rest_tokens(c)
+                return self.respond(200,api_designer.execute(operation,body.get("body"),API_ORIGINS,tokens))
             return self.respond(405,{"error":"Method not supported"})
         if path=="/api/tables":
             with db() as c:
@@ -624,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond(200,job) if job else self.respond(404,{"error":"Job not found"})
                 if method=="POST" and action=="retry":
                     if self.body().get("confirm") is not True: raise ValueError("Confirm retry; upstream may have already executed")
-                    result=automation.retry(c,job_id,WORKFLOW_TARGETS)
+                    result=automation.retry(c,job_id,workflow_targets(c))
                     if result is None: return self.respond(404,{"error":"Job not found"})
                     c.commit()
                     return self.respond(200,{"ok":True})
@@ -682,7 +734,7 @@ class Handler(BaseHTTPRequestHandler):
                 if kind=="api_result":
                     op=get_operation(c,node["operation_id"])
                     if not op or op["method"]!="GET":raise ValueError("Read-only operation required")
-                    r=api_designer.execute(op,None,API_ORIGINS,API_TOKENS)
+                    r=api_designer.execute(op,None,API_ORIGINS,rest_tokens(c))
                     if not r["ok"]:raise ValueError("API returned HTTP "+str(r["status"]))
                     data=r["data"]
                     for key in node.get("data_path","").split(".") if node.get("data_path") else []:
@@ -691,7 +743,7 @@ class Handler(BaseHTTPRequestHandler):
                         else:raise ValueError("JSON data path not found")
                     return self.respond(200,{"data":data})
                 if kind=="sap_result":
-                    service=SAP_SERVICES.get(node["service"])
+                    service=sap_service(c,node["service"])
                     if not service:raise ValueError("SAP service not configured")
                     return self.respond(200,sap_connector.read(service,node["entity"],50))
                 return self.respond(400,{"error":"Not a data widget"})
@@ -716,7 +768,7 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("INSERT INTO submissions(id,app_id,version,values_json,delivery) VALUES(?,?,?,?,?)",(submission,ident,version,json.dumps(values),state))
                 if record_id: c.execute("INSERT INTO submission_records VALUES(?,?)",(submission,record_id))
                 if schema["workflow"]:
-                    state,job_id=automation.enqueue(c,submission,schema.get("workflow_target","default"),WORKFLOW_TARGETS)
+                    state,job_id=automation.enqueue(c,submission,schema.get("workflow_target","default"),workflow_targets(c))
                     c.execute("UPDATE submissions SET delivery=? WHERE id=?",(state,submission))
                 c.commit()
             else: return self.respond(404,{"error":"Not found"})
@@ -726,5 +778,5 @@ if __name__=="__main__":
     if len(PASSWORD)<12 or PASSWORD=="change-me-before-start": raise SystemExit("Set a unique NGEP_ADMIN_PASSWORD of at least 12 characters")
     if HOOK and (urlsplit(HOOK).scheme not in ("http","https") or not urlsplit(HOOK).hostname): raise SystemExit("Invalid N8N_WEBHOOK_URL")
     initialize()
-    threading.Thread(target=automation.worker,args=(db,WORKFLOW_TARGETS),daemon=True,name="automation-worker").start()
+    threading.Thread(target=automation.worker,args=(db,workflow_targets),daemon=True,name="automation-worker").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.getenv("PORT","8080"))),Handler).serve_forever()

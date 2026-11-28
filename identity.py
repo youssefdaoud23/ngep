@@ -79,7 +79,7 @@ def allowed_route(role,method,path):
 def audit(c,actor,role,method,path,status,peer):
     # Only fixed route patterns; never store query strings, body, auth headers or arbitrary path segments.
     if re.fullmatch(r"/api/admin/providers/[a-zA-Z0-9_-]{1,64}/(?:test|remove)",path):path="/api/admin/providers/"+path.rsplit("/",1)[-1]
-    if not re.fullmatch(r"/api/(?:login|logout|account/password|session|admin/(?:users(?:/[a-f0-9]{24})?|audit|providers(?:/(?:test|remove))?)|apps(?:/[a-f0-9]{24}(?:/(?:publish|runtime|submit|submissions|widget))?)?|tables(?:/[a-f0-9]{24}(?:/records(?:/[a-f0-9]{32}(?:/archive)?)?)?)?|connections(?:/config|/[a-f0-9]{24}(?:/run)?)?|automation/(?:targets|jobs(?:/[a-f0-9]{32}(?:/retry)?)?)|ai/(?:config|generate|create)|sap/services(?:/[a-zA-Z0-9_-]{1,64}/(?:metadata|read))?)",path):path="/api/unknown"
+    if not re.fullmatch(r"/api/(?:login|logout|account/password|session|admin/(?:users(?:/[a-f0-9]{24})?|audit|credentials|providers(?:/(?:test|remove))?)|apps(?:/[a-f0-9]{24}(?:/(?:publish|runtime|submit|submissions|widget))?)?|tables(?:/[a-f0-9]{24}(?:/records(?:/[a-f0-9]{32}(?:/archive)?)?)?)?|connections(?:/config|/[a-f0-9]{24}(?:/run)?)?|automation/(?:targets|jobs(?:/[a-f0-9]{32}(?:/retry)?)?)|ai/(?:config|generate|create)|sap/services(?:/[a-zA-Z0-9_-]{1,64}/(?:metadata|read))?)",path):path="/api/unknown"
     if path.startswith("/api/sap/services/"):path="/api/sap/services/:alias/"+path.rsplit("/",1)[-1]
     c.execute("INSERT INTO audit_events(actor,role,action,status,peer) VALUES(?,?,?,?,?)",(actor,role,method+" "+path,status,peer))
 def list_audit(c,offset):

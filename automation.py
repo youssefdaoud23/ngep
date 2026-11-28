@@ -19,12 +19,14 @@ def configure():
     for alias,item in raw.items():
         if not ALIAS.fullmatch(alias) or not isinstance(item,dict): raise ValueError("Invalid workflow target")
         url,token=item.get("url"),item.get("token","")
+        credential=item.get("credential_alias","")
+        if not isinstance(credential,str) or (credential and not ALIAS.fullmatch(credential)) or (credential and token):raise ValueError("Invalid workflow credential alias")
         if not isinstance(url,str) or len(url)>2048 or any(ord(ch)<33 or ord(ch)>126 for ch in url): raise ValueError("Invalid webhook URL")
         p=urlsplit(url)
         if p.scheme not in ("http","https") or not p.hostname or p.username is not None or p.password is not None or p.fragment or (p.port is not None and not 1<=p.port<=65535): raise ValueError("Invalid webhook URL")
         if not isinstance(token,str) or len(token)>4096 or any(ord(ch)<33 or ord(ch)>126 for ch in token): raise ValueError("Invalid webhook token")
-        if token and p.scheme!="https": raise ValueError("Workflow bearer tokens require HTTPS")
-        out[alias]={"url":url,"token":token,"auto_retry":item.get("idempotent") is True}
+        if (token or credential) and p.scheme!="https": raise ValueError("Workflow bearer tokens require HTTPS")
+        out[alias]={"url":url,"token":token,"auto_retry":item.get("idempotent") is True,"credential_alias":credential}
     return out
 
 def fingerprint(target):
@@ -86,7 +88,7 @@ def claim(c,targets):
       WHERE j.status='queued' AND j.next_at<=? ORDER BY j.next_at,j.id LIMIT 1""",(time.time(),)).fetchone()
     if not row: return None
     j=dict(row);target=targets.get(j["target"])
-    if not target or fingerprint(target)!=j["destination_hash"]:
+    if not target or not target.get("credential_ready",True) or fingerprint(target)!=j["destination_hash"]:
         c.execute("UPDATE automation_jobs SET status='blocked',detail='Target unavailable or destination changed',updated=CURRENT_TIMESTAMP WHERE id=?",(j["id"],))
         c.execute("UPDATE submissions SET delivery='blocked' WHERE id=?",(j["submission_id"],))
         return None
@@ -106,9 +108,11 @@ def finish(c,j,target,status,detail):
     c.execute("UPDATE submissions SET delivery=? WHERE id=?",(status,j["submission_id"]))
 
 def run_one(db,targets):
-    with db() as c: j=claim(c,targets)
+    with db() as c:
+        resolved=targets(c) if callable(targets) else targets
+        j=claim(c,resolved)
     if not j:return False
-    target=targets[j["target"]]
+    target=resolved[j["target"]]
     payload={"app_id":j["app_id"],"version":j["version"],"submission_id":j["submission_id"],"values":json.loads(j["values_json"])}
     status,detail=send(target,payload,j["id"])
     with db() as c: finish(c,j,target,status,detail)
@@ -145,7 +149,7 @@ def retry(c,ident,targets):
     if not j:return None
     if j["status"] not in ("failed","uncertain","blocked") or j["attempts"]>=MAX_ATTEMPTS: raise ValueError("Job cannot be retried")
     target=targets.get(j["target"])
-    if not target or fingerprint(target)!=j["destination_hash"]: raise ValueError("Restore the original target destination before retrying")
+    if not target or not target.get("credential_ready",True) or fingerprint(target)!=j["destination_hash"]: raise ValueError("Restore the original target destination and credential before retrying")
     c.execute("UPDATE automation_jobs SET status='queued',next_at=?,detail='Manual retry requested',updated=CURRENT_TIMESTAMP WHERE id=?",(time.time(),ident))
     c.execute("UPDATE submissions SET delivery='queued' WHERE id=?",(j["submission_id"],))
     return True

@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.8.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.8.2 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -117,7 +117,11 @@ For an old running container, including when the checkout or its .env was delete
 
 Administrators can open Administration → AI Providers to add, edit, enable, disable, remove and test named providers. Choose the provider type, model, endpoint if needed, and API key action. Existing credentials are never displayed or returned. Saved settings take effect immediately; no Compose restart is needed. Tests send a fixed synthetic generation prompt after confirmation and may incur API charges. Environment-configured providers remain read-only; migrate manually to a new alias before removing their environment settings. Changing an endpoint with a retained API key is prohibited.
 
-Managed provider records are encrypted with AES-256-GCM using the pinned cryptography dependency. The automatically created 0600 master key is kept in the separate named volume ngep-vault at /vault/master.key. The database binds ciphertext to alias/revision/enabled state. Missing or wrong key fails startup instead of silently losing credentials. Back up BOTH the data and vault volumes separately and protect both; restoring only the database cannot recover managed keys. Do not delete the vault volume. Credential replacement is supported; master-key rotation, external KMS, and encrypted credentials for SAP/n8n/REST are future work. Host/root or a running process with access to both volumes can decrypt the data. Existing HTTP LAN deployment does not encrypt keys in transit; use trusted access or SSH tunneling until TLS support.
+Managed provider records are encrypted with AES-256-GCM using the pinned cryptography dependency. The automatically created 0600 master key is kept in the separate named volume ngep-vault at /vault/master.key. The database binds ciphertext to alias/revision/enabled state. Missing or wrong key fails startup instead of silently losing credentials. Back up BOTH the data and vault volumes separately and protect both; restoring only the database cannot recover managed keys. Do not delete the vault volume. Credential replacement is supported; master-key rotation and external KMS remain future work. Host/root or a running process with access to both volumes can decrypt the data. Existing HTTP LAN deployment does not encrypt keys in transit; use trusted access or SSH tunneling until TLS support.
+
+### Integration credentials (0.8.2)
+
+Administration → Integration credentials also supports encrypted bearer tokens for approved HTTPS REST origins, SAP basic/bearer authentication and n8n bearer authentication. Managed REST aliases appear in API Designer and are enforced against the exact approved origin. Existing environment REST tokens remain supported (legacy tokens are not origin-bound). For SAP and n8n, configure a named service/target in the existing JSON environment catalog with `"credential_alias":"your-alias"` instead of direct credentials; then add the matching secret in the UI. The binding includes the configured endpoint (and SAP client); changing that endpoint invalidates the binding. Create a different alias instead of reusing it. Missing/disabled SAP credentials block reads; missing/disabled n8n credentials block delivery jobs, which can be retried after restoring the original credential. Rotation of a secret does not require a restart. Environment-supplied secrets remain unchanged; no automatic secret migration. No deletion of integration credential aliases (disable or rotate them to preserve bindings). Host backups require both persistent volumes.
 
 ## Identity and administration (0.8)
 

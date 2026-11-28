@@ -10,13 +10,14 @@ class Vault:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS vault_meta(id INTEGER PRIMARY KEY CHECK(id=1), key_check TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS vault_providers(alias TEXT PRIMARY KEY, revision INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), nonce BLOB NOT NULL, ciphertext BLOB NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS vault_integrations(alias TEXT PRIMARY KEY, kind TEXT NOT NULL, binding TEXT NOT NULL, revision INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), nonce BLOB NOT NULL, ciphertext BLOB NOT NULL);
         """)
         marker=c.execute("SELECT key_check FROM vault_meta WHERE id=1").fetchone()
         path=Path(path)
         try:
             fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
         except FileNotFoundError:
-            if marker or c.execute("SELECT 1 FROM vault_providers LIMIT 1").fetchone():raise RuntimeError("Vault key missing; restore the original key volume")
+            if marker or c.execute("SELECT 1 FROM vault_providers LIMIT 1").fetchone() or c.execute("SELECT 1 FROM vault_integrations LIMIT 1").fetchone():raise RuntimeError("Vault key missing; restore the original key volume")
             path.parent.mkdir(parents=True,exist_ok=True)
             key=AESGCM.generate_key(bit_length=256)
             fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
@@ -82,3 +83,45 @@ class Vault:
         if alias in env:raise ValueError("Environment providers are read-only")
         if type(revision) is not int or not c.execute("SELECT 1 FROM vault_providers WHERE alias=? AND revision=?",(alias,revision)).fetchone():raise ValueError("Provider changed or missing; reload")
         c.execute("DELETE FROM vault_providers WHERE alias=?",(alias,))
+
+    def integration_aad(self,alias,kind,binding,revision,enabled):
+        return json.dumps(["ngep:integration:v1",alias,kind,binding,revision,int(enabled)],separators=(",",":")).encode()
+    def integration_decrypt(self,row):
+        try:
+            return json.loads(self.cipher.decrypt(row["nonce"],row["ciphertext"],self.integration_aad(row["alias"],row["kind"],row["binding"],row["revision"],row["enabled"])))
+        except (InvalidTag,ValueError,TypeError):raise RuntimeError("Integration credential cannot be decrypted") from None
+    def integration_get(self,c,alias,kind,binding):
+        row=c.execute("SELECT * FROM vault_integrations WHERE alias=? AND kind=? AND binding=? AND enabled=1",(alias,kind,binding)).fetchone()
+        return self.integration_decrypt(row) if row else None
+    def integration_list(self,c):
+        return [{k:(bool(r[k]) if k=="enabled" else r[k]) for k in ("alias","kind","binding","revision","enabled")} for r in c.execute("SELECT alias,kind,binding,revision,enabled FROM vault_integrations ORDER BY alias")]
+    def integration_save(self,c,alias,kind,binding,body,env_aliases=()):
+        if not isinstance(alias,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}",alias) or alias in env_aliases:raise ValueError("Invalid or reserved credential alias")
+        if kind not in ("rest_bearer","sap_bearer","sap_basic","workflow_bearer"):raise ValueError("Unsupported credential kind")
+        row=c.execute("SELECT * FROM vault_integrations WHERE alias=?",(alias,)).fetchone()
+        revision=body.get("revision",0);enabled=body.get("enabled",True)
+        if type(revision) is not int or revision!=(row["revision"] if row else 0) or type(enabled) is not bool:raise ValueError("Credential changed; reload")
+        if row and (row["kind"]!=kind or row["binding"]!=binding):raise ValueError("Credential destination and kind are immutable; create a new alias")
+        if not row and c.execute("SELECT count(*) FROM vault_integrations").fetchone()[0]>=100:raise ValueError("Maximum 100 integration credentials")
+        mode=body.get("credential_action","replace")
+        if mode=="keep" and row:secret=self.integration_decrypt(row)
+        elif mode=="replace":
+            if kind=="sap_basic":
+                user,password=body.get("username"),body.get("password")
+                if not isinstance(user,str) or not isinstance(password,str) or not user or not password or ":" in user or any(len(x)>4096 or any(ord(ch)<32 for ch in x) for x in (user,password)):raise ValueError("Enter valid SAP credentials")
+                secret={"username":user,"password":password}
+            else:
+                token=body.get("token")
+                if not isinstance(token,str) or not token or len(token)>4096 or any(ord(ch)<33 or ord(ch)>126 for ch in token):raise ValueError("Enter a valid bearer token")
+                secret={"token":token}
+        else:raise ValueError("Select a credential action")
+        revision+=1;nonce=os.urandom(12)
+        ct=self.cipher.encrypt(nonce,json.dumps(secret,separators=(",",":")).encode(),self.integration_aad(alias,kind,binding,revision,enabled))
+        c.execute("""INSERT INTO vault_integrations(alias,kind,binding,revision,enabled,nonce,ciphertext) VALUES(?,?,?,?,?,?,?)
+          ON CONFLICT(alias) DO UPDATE SET revision=excluded.revision,enabled=excluded.enabled,nonce=excluded.nonce,ciphertext=excluded.ciphertext""",(alias,kind,binding,revision,int(enabled),nonce,ct))
+        return revision
+    def rest_tokens(self,c,env):
+        result=dict(env)
+        for row in c.execute("SELECT * FROM vault_integrations WHERE kind='rest_bearer' AND enabled=1"):
+            if row["alias"] not in result:result[row["alias"]]={"token":self.integration_decrypt(row)["token"],"origin":row["binding"]}
+        return result

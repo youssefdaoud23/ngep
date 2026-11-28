@@ -1,4 +1,4 @@
-import os,sqlite3,tempfile,unittest
+import os,sqlite3,tempfile,unittest,json
 from pathlib import Path
 from vault import Vault
 class VaultTests(unittest.TestCase):
@@ -24,4 +24,24 @@ class VaultTests(unittest.TestCase):
             self.assertEqual(Vault(c,key).resolve(c,{},"claude")["token"],"rotated-secret")
             c.execute("UPDATE vault_providers SET revision=3 WHERE alias='claude'")
             with self.assertRaises(RuntimeError):v.resolve(c,{},"claude")
+            c.close()
+
+    def test_integration_binding(self):
+        import api_designer
+        with tempfile.TemporaryDirectory() as tmp:
+            c=sqlite3.connect(Path(tmp)/"data.db");c.row_factory=sqlite3.Row
+            v=Vault(c,Path(tmp)/"key")
+            origin="https://example.com"
+            v.integration_save(c,"rest","rest_bearer",origin,{"token":"secret-rest-key"})
+            tokens=v.rest_tokens(c,{})
+            op={"name":"Read","origin":origin,"method":"GET","path":"/items","token_alias":"rest"}
+            self.assertEqual(api_designer.validate_operation(op,[origin,"https://other.example"],tokens)["origin"],origin)
+            with self.assertRaises(ValueError):api_designer.validate_operation({**op,"origin":"https://other.example"},[origin,"https://other.example"],tokens)
+            with self.assertRaises(ValueError):v.integration_save(c,"rest","rest_bearer","https://other.example",{"revision":1,"credential_action":"keep"})
+            self.assertNotIn("secret-rest-key",json.dumps(v.integration_list(c)))
+            v.integration_save(c,"rest","rest_bearer",origin,{"revision":1,"enabled":False,"credential_action":"keep"})
+            self.assertNotIn("rest",v.rest_tokens(c,{}))
+            v.integration_save(c,"sap","sap_basic","service:hash",{"username":"user","password":"secret"})
+            self.assertEqual(v.integration_get(c,"sap","sap_basic","service:hash")["password"],"secret")
+            self.assertIsNone(v.integration_get(c,"sap","sap_basic","service:changed"))
             c.close()

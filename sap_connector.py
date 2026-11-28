@@ -20,14 +20,17 @@ def config():
         label=p.get("label",alias);version=p.get("version","auto")
         if not isinstance(label,str) or not label.strip() or len(label)>100 or version not in ("auto","v2","v4"):raise ValueError("Invalid SAP service label/version")
         token=p.get("token","");user=p.get("username","");password=p.get("password","");client=p.get("sap_client","")
+        credential=p.get("credential_alias","")
+        if not isinstance(credential,str) or (credential and not ALIAS.fullmatch(credential)):raise ValueError("Invalid SAP credential alias")
+        if credential and (token or user or password):raise ValueError("Use either vault credential alias or direct credentials")
         if any(not isinstance(x,str) or len(x)>4096 or any(ord(ch)<32 for ch in x) for x in (token,user,password)):raise ValueError("Invalid SAP credentials")
         if token and (user or password) or bool(user)!=bool(password) or ":" in user:raise ValueError("Use either bearer token or username/password")
         if token and any(ord(ch)<33 or ord(ch)>126 for ch in token):raise ValueError("Invalid SAP token")
-        if (token or user) and not origin.startswith("https://"):raise ValueError("SAP credentials require HTTPS")
+        if (token or user or credential) and not origin.startswith("https://"):raise ValueError("SAP credentials require HTTPS")
         if not isinstance(client,str) or (client and not re.fullmatch(r"\d{3}",client)):raise ValueError("Invalid SAP client")
         entities=p.get("entities")
         if entities is not None and (not isinstance(entities,list) or not 1<=len(entities)<=500 or any(not isinstance(x,str) or not ENTITY.fullmatch(x) for x in entities)):raise ValueError("Invalid SAP entity allowlist")
-        out[alias]={"origin":origin,"root":root,"label":label.strip(),"version":version,"token":token,"username":user,"password":password,"client":client,"entities":entities}
+        out[alias]={"origin":origin,"root":root,"label":label.strip(),"version":version,"token":token,"username":user,"password":password,"client":client,"entities":entities,"credential_alias":credential}
     return out
 
 def public_catalog(services):

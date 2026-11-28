@@ -13,7 +13,7 @@ def origin(raw):
         raise ValueError("Use an HTTP(S) origin without a path, credentials or query")
     host=p.hostname.lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}",host): raise ValueError("Use an IPv4 address or DNS name")
-    port=p.port or (443 if p.scheme=="https" else 80)
+    port=p.port if p.port is not None else (443 if p.scheme=="https" else 80)
     if not 1<=port<=65535: raise ValueError("Invalid port")
     return p.scheme+"://"+host+(":"+str(port) if port!=(443 if p.scheme=="https" else 80) else "")
 
@@ -35,6 +35,7 @@ def validate_operation(body,origins,tokens):
     token=body.get("token_alias","")
     if not isinstance(token,str) or (token and token not in tokens): raise ValueError("Unknown token alias")
     if token and not dest.startswith("https://"): raise ValueError("Bearer tokens require HTTPS")
+    if token and isinstance(tokens[token],dict) and tokens[token]["origin"]!=dest:raise ValueError("Credential is not approved for this origin")
     return {"name":name.strip(),"origin":dest,"method":method,"path":path,"token_alias":token}
 
 def safe_address(value):
@@ -66,7 +67,9 @@ def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,x
         connection._create_connection=lambda address,timeout=None,source_address=None: socket.create_connection((ips[0],port),timeout,source_address)
         headers={"Accept":"application/json","Accept-Encoding":"identity","Connection":"close"}
         if payload is not None: headers["Content-Type"]="application/json"
-        if op["token_alias"]: headers["Authorization"]="Bearer "+tokens[op["token_alias"]]
+        if op["token_alias"]:
+            token=tokens[op["token_alias"]]
+            headers["Authorization"]="Bearer "+(token["token"] if isinstance(token,dict) else token)
         if internal_headers: headers.update(internal_headers)
         if xml: headers["Accept"]="application/xml,text/xml"
         connection.request(method,op["path"],body=payload,headers=headers)
