@@ -10,6 +10,7 @@ import ai_builder
 import sap_connector
 import identity
 import vault
+import oidc
 
 DB = os.getenv("NGEP_DB", "studio.db")
 VAULT_KEY_FILE=os.getenv("NGEP_VAULT_KEY_FILE",DB+".vault-key")
@@ -27,6 +28,7 @@ try:
     WORKFLOW_TARGETS = automation.configure()
     AI_PROVIDERS = ai_builder.config()
     SAP_SERVICES = sap_connector.config()
+    OIDC=oidc.config(bool(TLS_CERT and TLS_KEY))
 except ValueError as exc:
     raise SystemExit("Invalid integration configuration: "+str(exc))
 SESSIONS, ATTEMPTS = {}, {}
@@ -94,6 +96,7 @@ def initialize():
         """)
         automation.initialize(c)
         identity.initialize(c)
+        oidc.initialize(c)
         VAULT=vault.Vault(c,VAULT_KEY_FILE)
 
 def validate_schema(value):
@@ -474,6 +477,21 @@ class Handler(BaseHTTPRequestHandler):
                     with db() as c: identity.audit(c,actor.get("username","anonymous"),actor.get("role","none"),method,path,self.response_status,self.client_address[0])
                 except Exception:self.log_error("Audit persistence failed")
 
+    def redirect(self,url,cookies=()):
+        self.response_status=303;self.send_response(303)
+        self.send_header("Location",url);self.send_header("Cache-Control","no-store");self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("Content-Length","0")
+        for cookie in cookies:self.send_header("Set-Cookie",cookie)
+        self.end_headers()
+    def issue_session(self,actor):
+        self.actor=actor;now=time.time();sid,csrf=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
+        with LOCK:
+            for key,item in list(SESSIONS.items()):
+                if item[1]<=now:SESSIONS.pop(key,None)
+            if len(SESSIONS)>=1000:raise ValueError("Session limit reached; try later")
+            SESSIONS[sid]=(csrf,now+28800,actor["id"],actor["revision"])
+            ATTEMPTS.pop(self.client_address[0],None)
+        return sid,csrf
     def route(self,method,path):
         if method=="GET":
             if path=="/health": return self.respond(200,{"status":"ok"})
@@ -481,6 +499,26 @@ class Handler(BaseHTTPRequestHandler):
             if path in assets:
                 file,ctype=assets[path]
                 return self.respond(200,(WEB/file).read_bytes(),ctype)
+        if method=="GET" and path=="/api/oidc/status":
+            return self.respond(200,{"enabled":bool(OIDC),"label":OIDC["label"] if OIDC else ""})
+        if method=="GET" and path=="/api/oidc/start":
+            if not OIDC:return self.respond(404,{"error":"SSO not configured"})
+            url,browser=oidc.start(OIDC)
+            return self.redirect(url,[oidc.state_cookie(browser)])
+        if method=="GET" and path=="/api/oidc/callback":
+            if not OIDC:return self.respond(404,{"error":"SSO not configured"})
+            try:
+                q=parse_qs(urlsplit(self.path).query,max_num_fields=20)
+                if any(len(v)!=1 for v in q.values()):raise ValueError("Ambiguous SSO callback")
+                record=oidc.consume(q.get("state",[""])[0],oidc.read_cookie(self.headers.get("Cookie","")))
+                if "error" in q or q.get("iss",[OIDC["issuer"]])[0]!=OIDC["issuer"]:raise ValueError("Identity provider rejected login")
+                subject=oidc.exchange(OIDC,q.get("code",[""])[0],record)
+                with db() as c:actor=oidc.linked_user(c,OIDC,subject)
+                if not actor:raise ValueError("No enabled account linked to this identity")
+                sid,csrf=self.issue_session(actor)
+                return self.redirect("/",[self.cookie(sid,28800),oidc.state_cookie("",0)])
+            except ValueError:
+                return self.redirect("/?sso=failed",[oidc.state_cookie("",0)])
         if method=="POST" and path=="/api/login":
             b=self.body()
             ip=self.client_address[0]; now=time.time()
@@ -493,13 +531,7 @@ class Handler(BaseHTTPRequestHandler):
             u,p=b.get("user"),b.get("password")
             with db() as c: actor=identity.authenticate(c,u,p,USER,PASSWORD)
             if not actor:return self.respond(401,{"error":"Invalid credentials"})
-            self.actor=actor
-            sid,csrf=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
-            with LOCK:
-                for key,item in list(SESSIONS.items()):
-                    if item[1]<=now: SESSIONS.pop(key,None)
-                SESSIONS[sid]=(csrf,now+28800,actor["id"],actor["revision"])
-                ATTEMPTS.pop(ip,None)
+            sid,csrf=self.issue_session(actor)
             return self.respond(200,{"csrf":csrf,"user":actor["username"],"role":actor["role"],"bootstrap":actor["id"]=="root"},cookie=self.cookie(sid,28800))
         sid,session=self.session()
         if not session: return self.respond(401,{"error":"Sign in required"})
@@ -555,7 +587,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200,{"ok":True,"elapsed_ms":round((time.monotonic()-start)*1000)})
         if path=="/api/admin/users":
             with db() as c:
-                if method=="GET":return self.respond(200,identity.users(c,USER))
+                if method=="GET":
+                    rows=identity.users(c,USER)
+                    if OIDC:
+                        for row in rows:
+                            if not row.get("bootstrap"):row["oidc_subject"]=oidc.subject_for(c,OIDC,row["id"])
+                    return self.respond(200,rows)
                 c.execute("BEGIN IMMEDIATE")
                 ident=identity.create(c,self.body(),USER)
                 c.commit()
@@ -564,7 +601,11 @@ class Handler(BaseHTTPRequestHandler):
         if user_match and method=="POST":
             with db() as c:
                 c.execute("BEGIN IMMEDIATE")
-                identity.update(c,user_match.group(1),self.body(),self.actor["id"])
+                body=self.body()
+                identity.update(c,user_match.group(1),body,self.actor["id"])
+                if "oidc_subject" in body:
+                    if not OIDC:raise ValueError("SSO is not configured")
+                    oidc.link(c,OIDC,user_match.group(1),body["oidc_subject"])
                 c.commit()
             return self.respond(200,{"ok":True})
         if method=="GET" and path=="/api/admin/audit":

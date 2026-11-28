@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.4 — 2026-11-28
+Optional direct-TLS OIDC SSO with one-time browser-bound state, PKCE, signed ID token validation and administrator-managed subject linking. No self-registration or IdP role mapping. Live IdP acceptance remains pending.
+
 ## 0.8.3 — 2026-11-28
 Optional direct TLS, bounded HTTP request threads/timeouts, secret-safe access logs and exclusive offline vault master-key rotation with crash recovery. Existing HTTP deployment remains the default. User-supplied trusted certificate is required for HTTPS.
 

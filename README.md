@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.8.3 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.8.4 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -137,6 +137,16 @@ docker compose up -d
 
 Use the TLS Compose override consistently if enabled. The instance lock prevents concurrent server/rotation access. Rotation re-encrypts both provider and integration records in a SQLite transaction, then atomically promotes a staged key; restart can recover the correct staged key using the committed database fingerprint. If rotation fails, preserve both key files and the database. Old database backups require the corresponding old key. Back up both volumes again after rotation. The command does not change external provider keys.
 
+### Optional enterprise SSO (0.8.4)
+
+Direct HTTPS is required. Configure a confidential OIDC client with authorization-code flow, PKCE S256 and RS256 ID tokens. Register the exact NGEP callback URL ending in /api/oidc/callback. Supply the issuer and explicit provider endpoints in NGEP_OIDC_JSON (example values; never commit secrets):
+
+```ini
+NGEP_OIDC_JSON='{"issuer":"https://id.example.com/realm","authorization_url":"https://id.example.com/auth","token_url":"https://id.example.com/token","jwks_url":"https://id.example.com/jwks","client_id":"ngep","client_secret":"REPLACE","redirect_uri":"https://ngep.example.com:8099/api/oidc/callback","label":"Company SSO"}'
+```
+
+Optional token_auth_method is client_secret_post (default) or client_secret_basic. Endpoints are operator-configured, HTTPS, no redirects. Only single-audience RS256 tokens are supported in this initial implementation. After restarting, an administrator must link the exact IdP subject (sub, not email) to an existing managed NGEP account. No automatic user provisioning or IdP role mapping; disabled accounts remain disabled. The bootstrap administrator cannot use SSO. Local password sign-in remains available for recovery. SSO tokens are not persisted; the local session still has an eight-hour maximum and IdP logout/revocation does not automatically revoke NGEP sessions. Remove the link or disable the account to revoke local access. Real IdP acceptance is pending; fixtures cover token validation, state/nonce/PKCE and account binding.
+
 ## Identity and administration (0.8)
 
 The original environment-configured administrator remains the protected recovery account. Open Administration to add managed users with local passwords (12–256 characters), manage role and enabled state, assign published apps, or reset passwords. Managed passwords are salted PBKDF2-SHA256 hashes (600,000 iterations). Changes revoke existing sessions on the next request; managed users may change their own password. The recovery account cannot be altered through the UI. No self-demotion or deletion.
@@ -146,7 +156,7 @@ Roles:
 - Developer: trusted workspace-wide design, publishing, records, API, SAP, AI and automation access; no user administration/audit.
 - Runtime user: assigned published apps only, submission and scoped data-widget requests. No access to raw database, integrations, draft endpoints or submission history.
 
-Assignments include future published versions and all rows/fields actually exposed by app widgets; review app contents and automation effects before granting access. No record/field-level permissions, per-developer project isolation or tenants yet. Sessions remain in memory, eight hours maximum. In-flight requests may finish after account revocation. Audit records request outcome, authenticated actor, role, time and peer; never bodies or headers. It is local, append-only through the application but not tamper-proof, and audit writes are best-effort after requests, not transactional proof of every action. Back up and monitor growth. Keep the platform on a trusted LAN; SSO, production-grade rate-limit hardening and independent security review are still needed.
+Assignments include future published versions and all rows/fields actually exposed by app widgets; review app contents and automation effects before granting access. No record/field-level permissions, per-developer project isolation or tenants yet. Sessions remain in memory, eight hours maximum. In-flight requests may finish after account revocation. Audit records request outcome, authenticated actor, role, time and peer; never bodies or headers. It is local, append-only through the application but not tamper-proof, and audit writes are best-effort after requests, not transactional proof of every action. Back up and monitor growth. Keep the platform on a trusted LAN; real IdP acceptance, production-grade rate-limit hardening and independent security review are still needed.
 
 ## Update and backup
 

@@ -44,12 +44,16 @@ def safe_address(value):
     # multicast, unspecified, carrier-grade NAT or other reserved ranges.
     return not (a.is_multicast or a.is_unspecified or a.is_link_local or a.is_reserved) and (a.is_global or a.is_loopback or any(a in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
 
-def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False,max_response=MAX_RESPONSE):
+def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False,max_response=MAX_RESPONSE,form=False):
     op=validate_operation(op,origins,tokens)
     method=op["method"]
     if method=="GET" and body is not None: raise ValueError("GET does not accept a body")
     if body is not None and not isinstance(body,(dict,list)): raise ValueError("JSON request body must be an object or array")
-    payload=None if body is None else json.dumps(body,allow_nan=False,ensure_ascii=False).encode()
+    if form and (not isinstance(body,dict) or any(not isinstance(k,str) or not isinstance(v,str) for k,v in body.items())):raise ValueError("Invalid form body")
+    if form:
+        from urllib.parse import urlencode
+        payload=urlencode(body).encode()
+    else:payload=None if body is None else json.dumps(body,allow_nan=False,ensure_ascii=False).encode()
     if payload is not None and len(payload)>65536: raise ValueError("Request body exceeds 64 KiB")
     dest=urlsplit(op["origin"])
     port=dest.port or (443 if dest.scheme=="https" else 80)
@@ -66,7 +70,7 @@ def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,x
             connection=http.client.HTTPConnection(dest.hostname,port,timeout=timeout)
         connection._create_connection=lambda address,timeout=None,source_address=None: socket.create_connection((ips[0],port),timeout,source_address)
         headers={"Accept":"application/json","Accept-Encoding":"identity","Connection":"close"}
-        if payload is not None: headers["Content-Type"]="application/json"
+        if payload is not None: headers["Content-Type"]="application/x-www-form-urlencoded" if form else "application/json"
         if op["token_alias"]:
             token=tokens[op["token_alias"]]
             headers["Authorization"]="Bearer "+(token["token"] if isinstance(token,dict) else token)
