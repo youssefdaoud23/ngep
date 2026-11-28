@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.22.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.23.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Literal multi-view migration (0.23)
+
+Migration Studio supports explicit conversion of a generic ZIP containing only supported standalone UI5 XML views. Views are ordered by path, IDs are deterministically scoped per source file, and merged label associations are preserved. Review the combined candidate and OpenUI5 comparison; confirm creation of a new unpublished draft. Any unsupported file or unresolved view dependency blocks the entire conversion. Default ZIP inventory stays read-only. This is not a Neptune export adapter or a behavior-parity certificate.
 
 ## Live React canvas (0.22)
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.23.0 — 2026-11-28
+Opt-in literal multi-view ZIP conversion with deterministic per-file ID remapping, combined preview, explicit dependency blockers and checksum-confirmed draft creation. Default ZIP analysis remains read-only. Full acceptance pending.
+
 ## 0.22.1 — 2026-11-28
 Audit hardening: strict JSON ingress, read-only data-dashboard submission guard, prototype-safe binding keys, explicit Docker build context, paired backup documentation and version/cache correction. No schema or volume migration.
 

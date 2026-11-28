@@ -1,9 +1,9 @@
-"""Bounded, read-only inventory of generic UI5 ZIP source bundles.
+"""Bounded generic UI5 ZIP inventory and opt-in literal multi-view conversion.
 
-This is deliberately not a Neptune export format decoder. No extraction,
-execution, network requests, persistence, or candidate creation.
+Not a Neptune export decoder. No extraction, execution, or network requests.
 """
 import base64
+import copy
 import binascii
 import hashlib
 import io
@@ -43,7 +43,9 @@ def kind(path):
     return "other"
 
 
-def analyze(encoded, validate_schema):
+def analyze(encoded, validate_schema, *, convert_views=False, name=None):
+    if type(convert_views) is not bool:raise ValueError("Invalid conversion mode")
+    if convert_views and (not isinstance(name,str) or not name.strip() or len(name)>100):raise ValueError("Enter an application name of 1–100 characters")
     if not isinstance(encoded, str) or not encoded or len(encoded) > ((MAX_ARCHIVE + 2) // 3) * 4:
         raise ValueError("Choose a ZIP archive of at most 180 KiB")
     try:
@@ -57,7 +59,14 @@ def analyze(encoded, validate_schema):
     def issue(path, code, message, severity="blocker"):
         if len(result["issues"]) < MAX_ISSUES:
             result["issues"].append({"path":path, "code":code, "message":message, "severity":severity})
-    issue("/", "bundle_review_only", "ZIP inventory is read-only. Neptune edition-specific package support and cross-file behavior are not verified.")
+    app_name=name
+    views=[]
+    blocked=False
+    if convert_views:
+        result["format"]="generic-ui5-literal-views-v1"
+        issue("/", "bundle_approximation", "Independent literal views are ordered by source path; original routing, controllers and behavior are not certified.", "warning")
+    else:
+        issue("/", "bundle_review_only", "ZIP inventory is read-only. Neptune edition-specific package support and cross-file behavior are not verified.")
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             entries = archive.infolist()
@@ -102,6 +111,9 @@ def analyze(encoded, validate_schema):
                 category = kind(path)
                 row = {"path":path, "kind":category, "size":len(data), "sha256":hashlib.sha256(data).hexdigest(), "hints":{}}
                 result["files"].append(row)
+                if convert_views and category!="ui5_view":
+                    blocked=True
+                    issue(path,"unsupported_bundle_dependency","Every non-directory member must be a supported standalone .view.xml file; no dependency is discarded.")
                 if category in ("controller","script"):
                     try: source = data.decode("utf-8-sig")
                     except UnicodeDecodeError:
@@ -127,17 +139,63 @@ def analyze(encoded, validate_schema):
                 elif category == "ui5_view":
                     try:
                         source = data.decode("utf-8-sig")
-                        view = migration_analyzer.analyze(source,"Imported view",validate_schema)
+                        view = migration_analyzer.analyze(source,(path.rsplit("/",1)[-1][:-len(".view.xml")][:100].strip() or "Imported view") if convert_views else "Imported view",validate_schema)
                     except (ValueError, UnicodeError):
-                        issue(path,"view_limit_or_encoding","View exceeds analyzer limits or is not UTF-8");continue
+                        blocked=True;issue(path,"view_limit_or_encoding","View exceeds analyzer limits or is not UTF-8");continue
                     row["control_count"] = len(view["controls"])
                     row["blocker_count"] = sum(i["severity"]=="blocker" for i in view["issues"])
-                    # Do not return candidate content, raw properties, or cross-file control IDs.
+                    if convert_views:
+                        if view["candidate"] is None:blocked=True
+                        else:views.append((path,view))
+                    # Default inventory does not return source control IDs or candidate content.
                     for item in view["issues"]:
                         issue(path, item["code"], item["message"][:240], item["severity"])
                 else:
                     issue(path,"dependency_review","File inventoried; contents and cross-file dependencies are not interpreted.", "warning")
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError, binascii.Error, zlib.error):
         raise ValueError("Invalid, damaged or unsupported ZIP archive") from None
+    if convert_views and not blocked and views:
+        try:
+            candidate,preview,mappings=combine_views(views,app_name,validate_schema)
+            result.update(candidate=candidate,ui5_preview=preview,controls=mappings)
+        except ValueError:
+            issue("/","bundle_schema_limit","Combined views exceed NGEP schema/preview limits or have invalid identifiers.")
     result["issue_limit_reached"] = len(result["issues"]) == MAX_ISSUES
     return result
+
+def combine_views(views,name,validate_schema):
+    """Prefix all local identities by source path; preserve merged-label mappings."""
+    pages=[];preview_pages=[];mappings=[];preview_count=0
+    def scoped(prefix,path,ident):
+        return prefix+hashlib.sha256((path+"\0"+ident).encode("utf-8")).hexdigest()[:32]
+    # UI5 frame contract requires 24 hex characters after legacy-.
+    def preview_id(path,ident):return scoped("legacy-",path,ident)[:31]
+    for path,view in views:
+        schema=copy.deepcopy(view["candidate"])
+        model=copy.deepcopy(view["ui5_preview"])
+        ids={}
+        def remap_native(node):
+            old=node["id"]
+            node["id"]=ids[old]=scoped("ui5_",path,old)
+            for ch in node.get("children",[]):remap_native(ch)
+        for page in schema["pages"]:remap_native(page);pages.append(page)
+        for row in view["controls"]:
+            mappings.append({**row,"source_file":path,"target_id":ids.get(row["target_id"],"")})
+        # The original analyzer omits an inventory row for a synthetic root
+        # page; provide its deterministic source-to-target mapping explicitly.
+        for page in view["candidate"]["pages"]:
+            if not any(row["target_id"]==page["id"] for row in view["controls"]):
+                mappings.append({"source_file":path,"path":"/View","source_type":"sap.ui.core.mvc.View","source_id":"","target_type":"page","target_id":ids[page["id"]]})
+        def remap_preview(node):
+            nonlocal preview_count
+            preview_count+=1
+            node["id"]=preview_id(path,node["id"])
+            if "labelFor" in node["props"]:node["props"]["labelFor"]=preview_id(path,node["props"]["labelFor"])
+            for ch in node["children"]:remap_preview(ch)
+        for page in model["pages"]:
+            page["id"]=preview_id(path,page["id"])
+            for n in page["nodes"]:remap_preview(n)
+            preview_pages.append(page)
+    if preview_count>160:raise ValueError("Combined preview limit")
+    candidate=validate_schema({"name":name.strip(),"schema_version":2,"workflow":False,"pages":pages})
+    return candidate,{"format":"ngep-ui5-preview-v1","pages":preview_pages},mappings
