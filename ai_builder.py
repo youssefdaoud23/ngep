@@ -15,7 +15,7 @@ DEFAULTS={"openai":"https://api.openai.com","openai-responses":"https://api.open
 def validate_provider(key,p):
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}",key) or not isinstance(p,dict): raise ValueError("Invalid AI provider alias")
     kind=p.get("kind")
-    if kind not in KINDS: raise ValueError("Unsupported AI provider type")
+    if not isinstance(kind,str) or kind not in KINDS: raise ValueError("Unsupported AI provider type")
     dest=api_designer.origin(p.get("origin") or DEFAULTS.get(kind,""))
     if kind in DEFAULTS and dest!=DEFAULTS[kind]: raise ValueError("Use compatible for custom OpenAI endpoints; native providers require their official origin")
     model=p.get("model");token=p.get("token","");label=p.get("label",key)

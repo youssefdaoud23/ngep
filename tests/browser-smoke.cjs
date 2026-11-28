@@ -125,6 +125,7 @@ const assert=require('node:assert/strict');
     await page.getByRole('button',{name:'Publish',exact:true}).click();
     await page.getByText('Published v1',{exact:true}).first().waitFor();
     await page.getByRole('button',{name:'Run',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Submit',exact:true}).count(),0);
     await page.getByRole('button',{name:'Load SAP data',exact:true}).click();
     await page.getByRole('cell',{name:'Fixture material',exact:true}).waitFor();
     assert.equal(errors.length,0,errors.join('\n'));

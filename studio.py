@@ -591,6 +591,8 @@ class Handler(BaseHTTPRequestHandler):
                 latest=c.execute("SELECT published FROM apps WHERE id=?",(ident,)).fetchone()[0]
                 b=self.body()
                 if type(b.get("version")) is not int or b["version"]!=version or latest!=version: return self.respond(409,{"error":"Published version changed; reopen runtime"})
+                if not list(input_fields(schema)) and any(n["type"]=="sap_result" for n in all_nodes(schema)):
+                    return self.respond(400,{"error":"Read-only SAP views cannot submit records"})
                 values=validate_values(schema,b.get("values"))
                 record_id=None
                 binding=schema.get("data_binding")
