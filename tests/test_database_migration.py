@@ -1,7 +1,8 @@
 import hashlib,json,os,sqlite3,subprocess,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-import database,vault,migrate_database,studio
+import database,vault,migrate_database,studio,workflow_store
+from test_native_workflow import fixture
 
 @unittest.skipUnless(os.getenv("NGEP_TEST_DATABASE_URL"),"PostgreSQL integration fixture required")
 class MigrationTest(unittest.TestCase):
@@ -27,6 +28,10 @@ class MigrationTest(unittest.TestCase):
                 c.execute("INSERT INTO submission_receipts(id,actor,app_id,request_hash,submission_id,result_json) VALUES(?,?,?,?,?,?)",("receipt-offline","root","a","fixture","s",'{"id":"s"}'))
                 c.execute("INSERT INTO automation_jobs(id,submission_id,target,destination_hash,status,next_at) VALUES(?,?,?,?,?,?)",("j","s","default","hash","delivered",123.456789))
                 c.execute("INSERT INTO automation_attempts(job_id,number,outcome) VALUES(?,?,?)",("j",1,"delivered"))
+                c.commit()
+                workflow=workflow_store.create(c,fixture());c.commit()
+                published=workflow_store.publish(c,workflow["id"],1);c.commit()
+
                 c.execute("INSERT INTO sap_write_receipts(id,actor,service,entity,operation,request_hash,status) VALUES(?,?,?,?,?,?,?)",("receipt","root","ngep-demo","Materials","create","fixture","succeeded"))
                 c.execute("INSERT INTO users(id,username,password_hash,role) VALUES(?,?,?,?)",("u","member","fixture","user"))
                 c.execute("INSERT INTO app_grants VALUES(?,?)",("u","a"))
@@ -51,6 +56,9 @@ class MigrationTest(unittest.TestCase):
                 self.assertEqual(database.read_marker(src)["phase"],"active")
                 with self.assertRaises(RuntimeError):database.require_sqlite(src)
                 self.assertEqual(pg.execute("SELECT draft_revision FROM apps WHERE id=?",("a",)).fetchone()[0],7)
+                self.assertEqual(workflow_store.get(pg,workflow["id"]),published)
+                self.assertEqual(workflow_store.simulate(pg,workflow["id"],1,{"amount":1200})["output"],{"route":"manual review"})
+
                 self.assertEqual(pg.execute("SELECT 1 FROM data_tables WHERE name=?",("inventory",)).fetchone()[0],1)
                 self.assertEqual(pg.execute("SELECT submission_order FROM submissions").fetchone()[0],1)
                 self.assertEqual(vault.Vault(pg,key).resolve(pg,{},"local")["token"],"fixture-secret")

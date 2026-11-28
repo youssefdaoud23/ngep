@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import api_designer
 import automation
 import native_workflow
+import workflow_store
 import ai_builder
 import sap_connector
 import identity
@@ -114,6 +115,7 @@ def initialize_schema(c,recover=True):
     sap_transactions.initialize(c,recover=recover)
     offline_sync.initialize(c)
     automation.initialize(c,recover=recover)
+    workflow_store.initialize(c)
     identity.initialize(c)
     c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
     oidc.initialize(c)
@@ -1004,6 +1006,46 @@ class Handler(BaseHTTPRequestHandler):
                     data_query.sync_links(c,table,record_id,values)
                 c.commit()
                 return self.respond(200,{"ok":True,"revision":row["revision"]+1})
+        if path=="/api/automation/workflows":
+            if method=="GET":
+                offset=int(parse_qs(urlsplit(self.path).query).get("offset",["0"])[0])
+                if not 0<=offset<=100000:raise ValueError("Invalid offset")
+                with db() as c:return self.respond(200,workflow_store.list_workflows(c,offset))
+            if method=="POST":
+                body=self.body()
+                native_workflow.shape(body,("graph",))
+                with db() as c:
+                    result=workflow_store.create(c,body["graph"]);c.commit()
+                return self.respond(201,result)
+        workflow_match=re.fullmatch(r"/api/automation/workflows/([a-f0-9]{24})(?:/(publish|versions|simulate))?",path)
+        if workflow_match:
+            ident,action=workflow_match.groups()
+            try:
+                with db() as c:
+                    if method=="GET" and not action:
+                        result=workflow_store.get(c,ident)
+                    elif method=="GET" and action=="versions":
+                        query=parse_qs(urlsplit(self.path).query)
+                        if "version" in query:
+                            result=workflow_store.snapshot(c,ident,int(query["version"][0]))
+                        else:
+                            offset=int(query.get("offset",["0"])[0])
+                            if not 0<=offset<=100000:raise ValueError("Invalid offset")
+                            result=workflow_store.history(c,ident,offset)
+                    elif method=="POST" and not action:
+                        body=self.body();native_workflow.shape(body,("graph","expected_revision"))
+                        result=workflow_store.save(c,ident,body["graph"],body["expected_revision"])
+                        c.commit()
+                    elif method=="POST" and action=="publish":
+                        body=self.body();native_workflow.shape(body,("expected_revision","confirm"))
+                        if body["confirm"] is not True:raise ValueError("Confirm workflow publication")
+                        result=workflow_store.publish(c,ident,body["expected_revision"]);c.commit()
+                    elif method=="POST" and action=="simulate":
+                        body=self.body();native_workflow.shape(body,("version","inputs"))
+                        result=workflow_store.simulate(c,ident,body["version"],body["inputs"])
+                    else:return self.respond(405,{"error":"Method not supported"})
+            except workflow_store.Conflict as exc:return self.respond(409,{"error":str(exc)})
+            return self.respond(200,result) if result is not None else self.respond(404,{"error":"Workflow or version not found"})
         if method=="POST" and path=="/api/automation/simulate":
             body=self.body()
             native_workflow.shape(body,("graph","inputs"))
