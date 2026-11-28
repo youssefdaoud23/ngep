@@ -124,3 +124,5 @@ export function mountCanvas(host:HTMLElement,initial:CanvasProps){
   update(initial);
   return {update,dispose:()=>root.unmount()};
 }
+
+export {mountWorkflow} from "./workflow";

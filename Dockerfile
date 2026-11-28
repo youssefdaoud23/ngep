@@ -3,7 +3,7 @@ WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/tsconfig.json frontend/vite.config.mjs ./
-COPY frontend/src/designer.tsx ./src/designer.tsx
+COPY frontend/src/designer.tsx frontend/src/workflow.tsx ./src/
 RUN npm run build
 FROM python:3.12-slim AS ui5-build
 COPY tools/build_ui5.py /tmp/build_ui5.py
