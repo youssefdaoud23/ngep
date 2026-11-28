@@ -430,4 +430,20 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(self.request(p+"/widget",{"version":1,"node_id":"m","value_column":"category"},csrf)["value"],16)
         self.request(p+"/submit",{"version":1,"values":{}},csrf,400)
 
+    def test_business_rules_server_authority(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        fields=[{"id":"kind","type":"select","label":"Kind","options":["Simple","Other"],"required":True},{"id":"details","type":"text","label":"Details","required":True},{"id":"qty","type":"number","label":"Quantity"},{"id":"approved","type":"switch","label":"Approved"}]
+        rules=[{"effect":"show_when","target":"details","when":{"field":"kind","op":"eq","value":"Other"}},{"effect":"require_when","target":"approved","when":{"field":"qty","op":"gte","value":10}},{"effect":"reject_when","when":{"field":"qty","op":"lt","value":0},"message":"Quantity must be positive"},{"effect":"workflow_when","when":{"field":"qty","op":"gte","value":10}}]
+        schema={"name":"Rules app","schema_version":2,"workflow":True,"workflow_target":"test","pages":[{"id":"page","label":"Page","children":fields}],"rules":rules}
+        aid=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+aid;self.publish(p,csrf)
+        def submit(values,expected=201):return self.request(p+"/submit",{"version":1,"values":values},csrf,expected)
+        self.assertEqual(submit({"kind":"Simple","details":"malicious hidden data","qty":2,"approved":False})["delivery"],"skipped")
+        self.assertEqual(self.request(p+"/submissions")[0]["values"]["details"],"")
+        submit({"kind":"Other","qty":2},400)
+        submit({"kind":"Simple","qty":10,"approved":False},400)
+        self.assertEqual(submit({"kind":"Simple","qty":-1},400)["error"],"Quantity must be positive")
+        self.assertEqual(submit({"kind":"Other","details":"Reason","qty":10,"approved":True})["delivery"],"queued")
+        self.request("/api/apps",{**schema,"rules":rules+[{"effect":"hide_when","target":"kind","when":{"field":"qty","op":"gt","value":1}}]},csrf,400)
+
 if __name__=="__main__": unittest.main()

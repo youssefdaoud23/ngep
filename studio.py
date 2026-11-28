@@ -12,6 +12,7 @@ import identity
 import vault
 import oidc
 import analytics
+import business_rules
 
 DB = os.getenv("NGEP_DB", "studio.db")
 VAULT_KEY_FILE=os.getenv("NGEP_VAULT_KEY_FILE",DB+".vault-key")
@@ -220,6 +221,7 @@ def validate_schema(value):
         if any(k not in fields or not isinstance(v,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}",v) for k,v in mapping.items()) or len(set(mapping.values()))!=len(mapping):
             raise ValueError("Invalid or duplicate field mapping")
         result["data_binding"]={"table_id":table_id,"mapping":mapping}
+    if "rules" in value:result["rules"]=business_rules.validate(value["rules"],{f["id"]:f for f in input_fields(result)})
     return result
 
 def input_fields(schema):
@@ -232,36 +234,47 @@ def input_fields(schema):
     else:
         yield from visit(schema["fields"])
 
-def validate_values(schema, values):
-    if not isinstance(values,dict): raise ValueError("Invalid submission")
-    out = {}
-    fields = {f["id"]:f for f in input_fields(schema)}
-    if set(values)-set(fields): raise ValueError("Unknown field")
+def default_value(kind):
+    return False if kind in ("checkbox","switch") else ""
+
+def validate_field(f,v,required=False):
+    kind=f["type"]
+    if kind in ("checkbox","switch"):
+        if type(v) is not bool:raise ValueError("Invalid checkbox")
+        if required and not v:raise ValueError(f["label"]+" is required")
+    elif kind=="number":
+        if v!="" and (type(v) not in (float,int) or not -1e15<=v<=1e15):raise ValueError("Invalid number")
+        if required and v=="":raise ValueError(f["label"]+" is required")
+    else:
+        if not isinstance(v,str) or len(v)>10000:raise ValueError("Invalid text")
+        if required and not v.strip():raise ValueError(f["label"]+" is required")
+        if v and kind in ("select","radio") and v not in f["options"]:raise ValueError("Invalid select option")
+        if v and kind=="email" and (len(v)>254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",v)):raise ValueError("Invalid email")
+        if v and kind=="time" and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d",v):raise ValueError("Invalid time")
+        if v and kind=="url":
+            u=urlsplit(v)
+            if len(v)>2048 or u.scheme not in ("http","https") or not u.hostname or u.username is not None or any(ch.isspace() or ord(ch)<32 for ch in v):raise ValueError("Invalid HTTP(S) URL")
+            _=u.port
+        if v and kind=="date":
+            try:
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",v):raise ValueError()
+                datetime.date.fromisoformat(v)
+            except ValueError:raise ValueError("Invalid date")
+    return v
+
+def validate_values(schema,values):
+    if not isinstance(values,dict):raise ValueError("Invalid submission")
+    fields={f["id"]:f for f in input_fields(schema)}
+    if set(values)-set(fields):raise ValueError("Unknown field")
+    rules=schema.get("rules",[])
+    source_ids={r["when"]["field"] for r in rules}
+    sources={k:validate_field(fields[k],values.get(k,default_value(fields[k]["type"]))) for k in source_ids}
+    state=business_rules.evaluate(rules,sources)
+    out={}
     for key,f in fields.items():
-        kind=f["type"]
-        v = values.get(key, False if kind in ("checkbox","switch") else "")
-        if kind in ("checkbox","switch"):
-            if type(v) is not bool: raise ValueError("Invalid checkbox")
-            if f["required"] and not v: raise ValueError(f["label"]+" is required")
-        elif kind=="number":
-            if v != "" and (type(v) not in (float,int) or not -1e15 <= v <= 1e15): raise ValueError("Invalid number")
-            if f["required"] and v=="": raise ValueError(f["label"]+" is required")
-        else:
-            if not isinstance(v,str) or len(v)>10000: raise ValueError("Invalid text")
-            if f["required"] and not v.strip(): raise ValueError(f["label"]+" is required")
-            if v and kind in ("select","radio") and v not in f["options"]: raise ValueError("Invalid select option")
-            if v and kind=="email" and (len(v)>254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",v)): raise ValueError("Invalid email")
-            if v and kind=="time" and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d",v):raise ValueError("Invalid time")
-            if v and kind=="url":
-                u=urlsplit(v)
-                if len(v)>2048 or u.scheme not in ("http","https") or not u.hostname or u.username is not None or any(ch.isspace() or ord(ch)<32 for ch in v):raise ValueError("Invalid HTTP(S) URL")
-                _=u.port
-            if v and kind=="date":
-                try:
-                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",v): raise ValueError()
-                    datetime.date.fromisoformat(v)
-                except ValueError: raise ValueError("Invalid date")
-        out[key]=v
+        default=default_value(f["type"])
+        out[key]=default if key in state["hidden"] else validate_field(f,values.get(key,default),f["required"] or key in state["required"])
+    if state["errors"]:raise ValueError(state["errors"][0])
     return out
 
 COLUMN_TYPES={"text","number","boolean","date","email"}
@@ -407,6 +420,8 @@ def check_bindings(c,schema,publishing=False):
             raise ValueError("Incompatible field mapping")
     if publishing:
         if not binding["mapping"]: raise ValueError("Map at least one field before publishing")
+        hidden_targets={r["target"] for r in schema.get("rules",[]) if r["effect"] in ("show_when","hide_when")}
+        if any(key in hidden_targets and columns[col]["required"] for key,col in binding["mapping"].items()):raise ValueError("Conditionally hidden fields cannot map to required table columns")
         missing=[col["label"] for col in table["columns"] if col["required"] and col["key"] not in binding["mapping"].values()]
         if missing: raise ValueError("Map required columns: "+", ".join(missing))
 
@@ -886,11 +901,12 @@ class Handler(BaseHTTPRequestHandler):
                     if not table: raise ValueError("Binding table not found")
                     record_id=insert_record(c,table,{column:values[field] for field,column in binding["mapping"].items()})
                 submission=secrets.token_hex(16)
-                state="not_configured" if schema["workflow"] else "disabled"
+                should_queue=schema["workflow"] and business_rules.evaluate(schema.get("rules",[]),values)["workflow"]
+                state="not_configured" if should_queue else "skipped" if schema["workflow"] else "disabled"
                 job_id=None
                 c.execute("INSERT INTO submissions(id,app_id,version,values_json,delivery) VALUES(?,?,?,?,?)",(submission,ident,version,json.dumps(values),state))
                 if record_id: c.execute("INSERT INTO submission_records VALUES(?,?)",(submission,record_id))
-                if schema["workflow"]:
+                if should_queue:
                     state,job_id=automation.enqueue(c,submission,schema.get("workflow_target","default"),workflow_targets(c))
                     c.execute("UPDATE submissions SET delivery=? WHERE id=?",(state,submission))
                 c.commit()

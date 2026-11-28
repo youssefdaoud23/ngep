@@ -53,8 +53,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - SAP: real service compatibility, transactional test cases and SAP authorization mapping. Native ABAP/Fiori coverage remains a separate research track.
 - Packaging: license selection and third-party license inventory, template catalog and marketplace only after governance.
 
-## Current milestone: v0.9
+## Current milestone: v0.10
 
 Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault added in 0.8.2; TLS and offline master-key rotation in 0.8.3. OIDC foundation added in 0.8.4. Real IdP acceptance, provider logout synchronization and stronger audit/revocation tests remain.
 
-Visual designer foundation delivered in 0.9.0. Data-bound metrics and charts added in 0.9.1; next declarative business rules. The editor remains framework-free; React/Puck migration is not required for current compatibility. Real deployment, IdP and integration acceptance remain external gates.
+Visual designer foundation delivered in 0.9.0. Data-bound metrics and charts added in 0.9.1. Declarative business rules added in 0.10.0; next richer event actions and launchpad. The editor remains framework-free; React/Puck migration is not required for current compatibility. Real deployment, IdP and integration acceptance remain external gates.

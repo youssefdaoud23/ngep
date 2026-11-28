@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.0 — 2026-11-28
+Declarative business-rule editor, conditional visibility/required fields, server-authoritative rejection and conditional workflow delivery. Hidden data cleared server-side; no arbitrary scripts or external actions.
+
 ## 0.9.1 — 2026-11-28
 Live metrics and grouped bar charts over typed table records, validated aggregate/column configuration, bounded parameterized queries and scoped runtime widgets. No changes to stored records.
 

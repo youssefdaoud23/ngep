@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.9.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.10.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -34,6 +34,10 @@ ssh -L 8099:127.0.0.1:8099 user@your-server
 The designer supports searchable components, reusable built-in form/dashboard templates, component/page duplication, 60-step local undo/redo, responsive page grids, controlled theme palettes, spacing and runtime widths. Preview desktop, tablet or phone sizes before publishing. Added radio groups, toggles, time and URL fields, callouts, badges, static metric cards and spacers. Static metrics are placeholders. Live metric and bar chart widgets calculate count, sum, average, min/max (metric) or top 12 category groups (chart) over all active records. Choose approved table and columns in Properties. Runtime reads use the exact published widget; no caller-defined SQL or access to unrelated tables. Existing schema versions remain readable; new appearance properties are optional. Copying components/pages creates fresh IDs and does not duplicate database mappings.
 
 Draft saves use optimistic revision checks and save-and-publish is atomic. If two editors modify the same draft, the stale one receives HTTP 409 instead of silently overwriting. API clients updating/publishing existing apps must supply the revision from GET /api/apps/{id} as expected_revision. No arbitrary HTML/CSS or JavaScript is executed.
+
+## Business rules (0.10)
+
+Open Business rules in the visual designer. Define show/hide conditions, conditional required fields, rejection messages or a single condition controlling whether the configured submission workflow runs. Comparisons are typed and bounded, with no arbitrary script execution. Source fields must remain visible (no chained visibility), and one visibility/required rule per target. Hidden values are cleared on the server even if a client supplies them. A hidden field cannot bind to a required database column. A skipped workflow leaves the submission stored with delivery status skipped. Preview evaluates the same conditions locally; the server is authoritative. No arbitrary API mutation, branching workflow graph, or custom code yet.
 
 ## First application
 
