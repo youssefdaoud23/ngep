@@ -800,6 +800,22 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(draft["published"],0)
         self.assertEqual(draft["draft"],report["candidate"])
 
+    def test_planet9_upload_read_only(self):
+        from test_planet9_inventory import fixture, encode
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        payload={"planet9_b64":encode(fixture())}
+        before=len(self.request("/api/apps"))
+        report=self.request("/api/migration/analyze",payload,csrf)
+        self.assertEqual(report["format"],"planet9-base64-app-inventory-v1")
+        self.assertEqual(report["planet9_inventory"]["metrics"]["objects"],3)
+        self.assertIsNone(report["candidate"])
+        self.assertIsNone(report["review_sha256"])
+        self.request("/api/migration/create",{**payload,"confirm":True,"source_sha256":report["source_sha256"]},csrf,400)
+        self.request("/api/migration/analyze",{**payload,"source":"<x/>"},csrf,400)
+        self.request("/api/migration/analyze",payload,None,403)
+        self.assertEqual(len(self.request("/api/apps")),before)
+
     def test_zip_migration_inventory_read_only(self):
         from test_migration_bundle import bundle, VIEW
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
