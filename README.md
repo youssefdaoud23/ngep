@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.28.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.29.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Professional application designer (0.29)
+
+The designer uses a compact command toolbar and three-pane development workspace, searchable component library with original icons, collapsible hierarchical structure, responsive design surface, and contextual property inspector. Common component properties use a React island synchronized with the existing canonical draft and history; advanced integration and component-specific settings keep their existing controls. Page/application settings are independently collapsible. Desktop, tablet and phone design modes constrain the available canvas width (not exact device emulation); the separate interactive Preview remains available. Light/dark themes and desktop pane scrolling are supported. No schema, publishing or runtime behavior changes.
 
 ## Durable native runs and sample library (0.28)
 

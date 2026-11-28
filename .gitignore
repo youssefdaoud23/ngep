@@ -31,3 +31,5 @@ backups/
 !.env.example
 .venv/
 *.log
+
+/test-artifacts/
