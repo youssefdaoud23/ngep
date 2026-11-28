@@ -30,7 +30,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.12.0: scoped expiring agent credentials, stdio MCP bridge, human-reviewed draft proposals; full CI 46150831785 passed.
 - [x] 0.13.0: opt-in PostgreSQL backend and verified offline migration; both SQLite and PostgreSQL jobs passed (46151417043).
 - [x] 0.13.1 source: backend identity guard, frozen SQLite and verified non-divergent rollback.
-- [x] 0.13.2 source: optional-column schema evolution, normalized record relationships and typed query builder; CI pending.
+- [x] 0.13.2 source: optional-column schema evolution, normalized record relationships and typed query builder.
+- [x] 0.13.3 source: publication-pinned grid projection, prevents accidental disclosure of newly added table columns; CI pending.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 
 ## Planned releases in order

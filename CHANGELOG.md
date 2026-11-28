@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.3 — 2026-11-28
+Pin grid column visibility at publication and project row payloads on the server. Optional column additions do not leak new values into already-published apps. Legacy snapshots use original-column metadata with a conservative fallback.
+
 ## 0.13.2 — 2026-11-28
 Optional-column schema evolution with revision checks, relational record references and archive restrictions, searchable related-record picker, typed multi-filter and sort queries on SQLite/PostgreSQL. Existing app records and published bindings preserved.
 

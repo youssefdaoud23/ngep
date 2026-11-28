@@ -333,7 +333,12 @@ def validate_table(body):
     return name.strip(),clean
 
 def table_info(row):
-    return {"id":row["id"],"name":row["name"],"columns":json.loads(row["columns_json"]),"created":row["created"],"schema_revision":row["schema_revision"]}
+    revision=row["schema_revision"]
+    columns=json.loads(row["columns_json"])
+    # A table upgraded from an early evolution implementation may not have
+    # introduction metadata. Fail closed for old, unpinned publications.
+    for col in columns:col.setdefault("introduced_revision",revision)
+    return {"id":row["id"],"name":row["name"],"columns":columns,"created":row["created"],"schema_revision":revision}
 
 def get_table(c,ident):
     row=c.execute("SELECT * FROM data_tables WHERE id=?",(ident,)).fetchone()
@@ -453,6 +458,7 @@ def check_bindings(c,schema,publishing=False):
             table=get_table(c,ident)
             if not table:raise ValueError("Select a valid table for each data component")
             if node["type"]!="data_table":analytics.validate(table,node["type"],node,publishing)
+            elif publishing:node["visible_columns"]=[col["key"] for col in table["columns"]]
     binding=schema.get("data_binding")
     if not binding: return
     table=get_table(c,binding["table_id"])
@@ -870,6 +876,8 @@ class Handler(BaseHTTPRequestHandler):
                 column=body.get("column")
                 if not isinstance(column,dict) or column.get("required") is True:raise ValueError("Only new optional columns are allowed")
                 _,columns=validate_table({"name":table["name"],"columns":table["columns"]+[column]})
+                for old,new in zip(table["columns"],columns):new["introduced_revision"]=old["introduced_revision"]
+                columns[-1]["introduced_revision"]=table["schema_revision"]+1
                 data_query.check_relations(c,ident,columns,get_table)
                 c.execute("UPDATE data_tables SET columns_json=?,schema_revision=schema_revision+1 WHERE id=?",(json.dumps(columns),ident))
                 c.commit()
@@ -1013,7 +1021,7 @@ class Handler(BaseHTTPRequestHandler):
                 if kind=="data_table":
                     table=get_table(c,node["table_id"])
                     if not table:raise ValueError("Table not configured")
-                    return self.respond(200,{"table":table,"result":list_records(c,node["table_id"],0)})
+                    return self.respond(200,data_query.published_projection(table,list_records(c,node["table_id"],0),node))
                 if kind=="api_result":
                     op=get_operation(c,node["operation_id"])
                     if not op or op["method"]!="GET":raise ValueError("Read-only operation required")

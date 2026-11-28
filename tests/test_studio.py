@@ -571,4 +571,32 @@ class StudioTest(unittest.TestCase):
         self.request(op+"/records",{"values":{"name":"Invalid","customer":alpha}},csrf,400)
         self.assertEqual(len(self.request(op+"/query",{"filters":[{"column":"customer","operator":"empty"}]},csrf)["records"]),2)
 
+    def test_published_grid_column_projection(self):
+        from data_query import published_projection
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        tid=self.request("/api/tables",{"name":"Pinned grid table","columns":[{"key":"public","label":"Public","type":"text"}]},csrf,201)["id"]
+        tp="/api/tables/"+tid
+        schema={"name":"Pinned grid","schema_version":2,"pages":[{"id":"p","label":"Page","children":[{"id":"g","type":"data_table","label":"Grid","table_id":tid}]}]}
+        aid=self.request("/api/apps",schema,csrf,201)["id"];ap="/api/apps/"+aid
+        self.publish(ap,csrf)
+        self.request(tp+"/schema",{"expected_revision":1,"column":{"key":"private","label":"Internal notes","type":"text"}},csrf)
+        self.request(tp+"/records",{"values":{"public":"Visible","private":"Never expose without republishing"}},csrf,201)
+        uid=self.request("/api/admin/users",{"username":"grid-projection","password":"grid-projection-password","role":"user"},csrf,201)["id"]
+        self.request("/api/admin/users/"+uid,{"revision":1,"role":"user","enabled":True,"grants":[aid]},csrf)
+        admin=self.client;self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        ucsrf=self.request("/api/login",{"user":"grid-projection","password":"grid-projection-password"})["csrf"]
+        data=self.request(ap+"/widget",{"version":1,"node_id":"g","visible_columns":["private"]},ucsrf)
+        self.assertEqual([c["key"] for c in data["table"]["columns"]],["public"])
+        self.assertEqual(data["result"]["records"][0]["values"],{"public":"Visible"})
+        self.assertNotIn("Never expose",json.dumps(data))
+        self.request(tp+"/query",{"filters":[]},ucsrf,403)
+        self.client=admin
+        table=self.request(tp);result=self.request(tp+"/records")
+        legacy=published_projection(table,result,{})
+        self.assertEqual(legacy["result"]["records"][0]["values"],{"public":"Visible"})
+        self.publish(ap,csrf)
+        data=self.request(ap+"/widget",{"version":2,"node_id":"g"},csrf)
+        self.assertEqual(data["result"]["records"][0]["values"]["private"],"Never expose without republishing")
+
 if __name__=="__main__": unittest.main()

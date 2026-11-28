@@ -81,3 +81,17 @@ def query(c,table,body,record_info):
         if pg:c.raw.execute("SET statement_timeout TO '15s'")
         else:c.set_progress_handler(None,0)
     return {"records":[record_info(r) for r in rows[:50]],"has_more":len(rows)>50,"offset":offset}
+
+
+def published_projection(table,result,node):
+    # The server pins columns when publishing; request parameters cannot
+    # expand them. Legacy snapshots see only original columns.
+    pinned=node.get("visible_columns")
+    if isinstance(pinned,list):
+        allowed={key for key in pinned if isinstance(key,str)}
+    else:
+        allowed={col["key"] for col in table["columns"] if col.get("introduced_revision",1)==1}
+    columns=[{k:v for k,v in col.items() if k not in ("target_table","target_label","introduced_revision")} for col in table["columns"] if col["key"] in allowed]
+    keys={col["key"] for col in columns}
+    records=[{**row,"values":{key:value for key,value in row["values"].items() if key in keys}} for row in result["records"]]
+    return {"table":{**table,"columns":columns},"result":{**result,"records":records}}
