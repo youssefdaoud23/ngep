@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.19.0 — 2026-11-28
+First React/TypeScript designer island: component palette and searchable multi-page hierarchical structure, using pinned local Vite build and original schema callbacks. Canvas and property inspector preserved. No data or API changes.
+
 ## 0.18.1 — 2026-11-28
 Migration Studio preview: bounded standalone UI5 XML view analysis, control ID inventory, explicit compatibility blockers, report export, and limited reviewed native draft creation. No actual Neptune package compatibility or parity certification.
 

@@ -38,7 +38,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.16.0: deterministic portable app packages, isolated empty-table imports, immutable-version history and rollback; CI passed (46158898594).
 - [x] 0.17.0: readiness, redacted diagnostics, SQLite backup verification and safe restore staging; CI passed (46159362133).
 - [x] 0.18.0 source: enterprise workspace shell and shared design tokens, catalog controls, role-aware navigation, keyboard command search and theme.
-- [x] 0.18.1 source: early read-only UI5 XML analyzer and limited native draft conversion, before full OpenUI5/runtime work; acceptance pending.
+- [x] 0.18.1: early read-only UI5 XML analyzer and limited native draft conversion, before full OpenUI5/runtime work; full CI passed (46162471170).
+- [x] 0.19.0 source: pinned React/TypeScript/Vite build and first designer island (palette/outline); CI pending. Canvas/properties and Puck evaluation remain follow-ups.
 - [ ] 0.17 remaining: independent penetration test, production load/soak tests, PostgreSQL disaster recovery rehearsal, dependency inventory/review, external monitoring and actual deployment acceptance.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 
@@ -75,10 +76,10 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - SAP: real service compatibility, transactional test cases and SAP authorization mapping. Native ABAP/Fiori coverage remains a separate research track.
 - Packaging: license selection and third-party license inventory, template catalog and marketplace only after governance.
 
-## Current milestone: v0.18
+## Current milestone: v0.19
 
 Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault added in 0.8.2; TLS and offline master-key rotation in 0.8.3. OIDC foundation added in 0.8.4. Real IdP acceptance, provider logout synchronization and stronger audit/revocation tests remain.
 
-Visual designer foundation delivered in 0.9.0. Data-bound metrics and charts added in 0.9.1. Declarative business rules added in 0.10.0, typed GET parameter bindings and action buttons in 0.10.1; launchpad added in 0.11.0; scoped MCP access added in 0.12.0; PostgreSQL backend and offline migration added in 0.13.0; optional relationship columns, schema evolution and typed queries added in 0.13.2. Advanced relation-bound runtime forms and external DB connectors remain follow-ups. SAP transaction foundation implemented against the isolated simulator; real-system validation deferred at operator request. Continue v0.15 and later independent work. The editor remains framework-free; React/Puck migration is not required for current compatibility. Real deployment, IdP and integration acceptance remain external gates.
+Visual designer foundation delivered in 0.9.0. Data-bound metrics and charts added in 0.9.1. Declarative business rules added in 0.10.0, typed GET parameter bindings and action buttons in 0.10.1; launchpad added in 0.11.0; scoped MCP access added in 0.12.0; PostgreSQL backend and offline migration added in 0.13.0; optional relationship columns, schema evolution and typed queries added in 0.13.2. Advanced relation-bound runtime forms and external DB connectors remain follow-ups. SAP transaction foundation implemented against the isolated simulator; real-system validation deferred at operator request. Continue v0.15 and later independent work. The existing canvas and properties remain framework-free; the 0.19.0 React/TypeScript palette and structure island reuses original schema and mutation commands. Puck compatibility evaluation and full canvas/inspector transition remain planned. Real deployment, IdP and integration acceptance remain external gates.
 
 The next frontend and compatibility tracks are described in FRONTEND-AND-MIGRATION.md. No proprietary vendor sources are copied into NGEP. Exact Neptune parity is never inferred from a synthetic test or estimated feature count.

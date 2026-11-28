@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.18.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.19.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## React designer transition (0.19)
+
+The designer now includes a locally bundled React/TypeScript tool panel for the searchable component palette and cross-page hierarchical structure navigator. It receives only a read-only projection of the existing schema and delegates selection, insertion and drag operations to the original designer. Existing canvas, property inspector, validation, draft history, runtime and APIs remain unchanged. Docker builds pinned frontend dependencies in an isolated Node 22 stage (no Node process at runtime). Source-only Python development keeps the original palette; to build the React panel locally, run `npm ci --prefix frontend && npm run build --prefix frontend` with Node 22.12+. No remote CDN assets.
 
 ## Migration Studio preview (0.18.1)
 

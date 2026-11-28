@@ -77,6 +77,9 @@ Shared CSS semantic tokens, accessible role-aware sidebar, command navigation, c
 ## Legacy source analysis (0.18.1)
 Bounded static Expat parser with DTD/entity/processing-instruction rejection. Explicit UI5 XML control/property allowlist; report blockers, ID mapping and approximation warnings. Only candidate schemas with no blockers can create a new draft, after server-side reanalysis and confirmation. Never execute imported source or resolve external dependencies. Full Neptune export adapters and actual OpenUI5 compatibility runtime are separate work.
 
+## Incremental React designer (0.19)
+Node 22 multi-stage build with pinned npm lockfile, strict TypeScript and a Vite IIFE bundle, served from an explicit same-origin route. React island mounts only the tool pane; immutable display projection includes IDs, labels and nesting, not credentials or API configuration. Legacy editor is the sole canonical draft owner and implements selection, insertion, drag/drop, validation, undo and persistence. Unmount before route replacement; source-only development fallback. No new database schema or runtime rendering dependency.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 

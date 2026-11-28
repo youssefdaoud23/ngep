@@ -8,3 +8,6 @@ node_modules/
 *.vault-key*
 *.instance-lock
 /tls/
+
+frontend/node_modules/
+web/generated/

@@ -23,3 +23,5 @@ node_modules/
 backups/
 *.vault-key
 *.instance-lock
+
+/web/generated/

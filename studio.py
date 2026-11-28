@@ -638,9 +638,10 @@ class Handler(BaseHTTPRequestHandler):
                     with db() as c:ok=diagnostics.ready(c)
                 except Exception:ok=False
                 return self.respond(200 if ok else 503,{"status":"ready" if ok else "unavailable"})
-            assets={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/offline.js":("offline.js","text/javascript; charset=utf-8"),"/sw.js":("sw.js","text/javascript; charset=utf-8"),"/manifest.webmanifest":("manifest.webmanifest","application/manifest+json"),"/icon.svg":("icon.svg","image/svg+xml")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/designer-ui.js":("generated/designer-ui.js","text/javascript; charset=utf-8"),"/offline.js":("offline.js","text/javascript; charset=utf-8"),"/sw.js":("sw.js","text/javascript; charset=utf-8"),"/manifest.webmanifest":("manifest.webmanifest","application/manifest+json"),"/icon.svg":("icon.svg","image/svg+xml")}
             if path in assets:
                 file,ctype=assets[path]
+                if path=="/designer-ui.js" and not (WEB/file).is_file():return self.respond(200,b"/* Optional frontend bundle not built; use source-only palette. */",ctype)
                 return self.respond(200,(WEB/file).read_bytes(),ctype)
         if method=="GET" and path=="/api/oidc/status":
             return self.respond(200,{"enabled":bool(OIDC),"label":OIDC["label"] if OIDC else ""})
