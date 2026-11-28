@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.13.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.13.2 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -59,6 +59,10 @@ Tools: list_apps, read_draft, propose_draft. Propose mode still cannot write dir
 ## Optional PostgreSQL backend (0.13)
 
 SQLite remains the default. PostgreSQL 16 is opt-in via a separate Compose override and an explicit offline copy/verification command. Existing IDs, versions, records, jobs, users, audit, favorites, agent proposals and encrypted vault data are preserved. No automatic database migration or fallback. See [DATABASE.md](DATABASE.md) for backups, migration and rollback instructions. A persistent backend marker prevents accidental fallback; verified rollback requires identical data and retires the destination. Do not switch back after new PostgreSQL writes without a recovery plan.
+
+## Relational data and safe schema evolution (0.13.2)
+
+Database tables support optional columns appended after creation, with schema-revision checks. Existing column keys, types, required flags and historical records are not rewritten. Optional relationship columns can reference active records in an existing table, using a text/email label for the developer's record picker. The server verifies the target table and record and maintains normalized references; archiving a target with active references is blocked until links are cleared. Self-references and required relations are not supported. Relation columns are not form-binding targets yet; runtime grids show opaque IDs rather than fetching another table implicitly. Developer queries support up to five typed AND filters, sorting and 50-row pagination, with bounded execution and no user-authored SQL. Runtime users still only access published widget data.
 
 ## First application
 

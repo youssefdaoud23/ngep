@@ -18,6 +18,9 @@ class MigrationTest(unittest.TestCase):
                 c.execute("INSERT INTO submissions(id,app_id,version,values_json,delivery) VALUES(?,?,?,?,?)",("s","a",1,"{}","disabled"))
                 c.execute("INSERT INTO data_tables(id,name,columns_json) VALUES(?,?,?)",("t","Inventory",'[{"key":"x","label":"X","type":"number","required":false}]'))
                 c.execute("INSERT INTO data_records(id,table_id,values_json) VALUES(?,?,?)",("r","t",'{"x":12}'))
+                c.execute("INSERT INTO data_tables(id,name,columns_json) VALUES(?,?,?)",("target","Target",'[{"key":"name","label":"Name","type":"text","required":false}]'))
+                c.execute("INSERT INTO data_records(id,table_id,values_json) VALUES(?,?,?)",("targetrecord","target",'{"name":"Target"}'))
+                c.execute("INSERT INTO record_links VALUES(?,?,?)",("r","relation","targetrecord"))
                 c.execute("INSERT INTO api_operations(id,name,definition) VALUES(?,?,?)",("o","Sample",json.dumps({"method":"GET","name":"Sample","origin":"https://example.com","path":"/","token_alias":""})))
                 c.execute("INSERT INTO submission_records VALUES(?,?)",("s","r"))
                 c.execute("INSERT INTO automation_jobs(id,submission_id,target,destination_hash,status,next_at) VALUES(?,?,?,?,?,?)",("j","s","default","hash","delivered",123.456789))
@@ -40,7 +43,7 @@ class MigrationTest(unittest.TestCase):
                 with database.maintenance_guard(src,dsn,schema):
                     report=migrate_database.migrate(src,pg,key)
                 self.assertEqual({r["table"] for r in report},set(migrate_database.TABLES))
-                self.assertTrue(all(r["rows"]==1 for r in report))
+                self.assertTrue(all(r["rows"]==(2 if r["table"] in ("data_tables","data_records") else 1) for r in report))
                 pg.ensure_ready()
                 self.assertEqual(database.read_marker(src)["phase"],"active")
                 with self.assertRaises(RuntimeError):database.require_sqlite(src)

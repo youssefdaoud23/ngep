@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.2 — 2026-11-28
+Optional-column schema evolution with revision checks, relational record references and archive restrictions, searchable related-record picker, typed multi-filter and sort queries on SQLite/PostgreSQL. Existing app records and published bindings preserved.
+
 ## 0.13.1 — 2026-11-28
 Persistent backend identity marker protects against accidental SQLite fallback. Explicit rollback verifies every table and retires the identical PostgreSQL destination before unlocking SQLite; divergence blocks rollback. Canonical migration ordering uses binary-compatible collation.
 

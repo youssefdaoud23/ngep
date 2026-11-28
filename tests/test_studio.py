@@ -542,4 +542,33 @@ class StudioTest(unittest.TestCase):
         agent("/api/agent/apps",expected=401)
         token_file.unlink()
 
+    def test_relations_schema_evolution_and_queries(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        customers=self.request("/api/tables",{"name":"Relation customers","columns":[{"key":"name","label":"Name","type":"text","required":True}]},csrf,201)["id"]
+        cp="/api/tables/"+customers
+        alpha=self.request(cp+"/records",{"values":{"name":"Alpha"}},csrf,201)["id"]
+        beta=self.request(cp+"/records",{"values":{"name":"Beta"}},csrf,201)["id"]
+        orders=self.request("/api/tables",{"name":"Relation orders","columns":[{"key":"name","label":"Order","type":"text"},{"key":"amount","label":"Amount","type":"number"}]},csrf,201)["id"]
+        op="/api/tables/"+orders
+        old=self.request(op+"/records",{"values":{"name":"Old","amount":1}},csrf,201)["id"]
+        col={"key":"customer","label":"Customer","type":"relation","target_table":customers,"target_label":"name","required":False}
+        self.request(op+"/schema",{"expected_revision":1,"column":{**col,"required":True}},csrf,400)
+        self.assertEqual(self.request(op+"/schema",{"expected_revision":1,"column":col},csrf)["schema_revision"],2)
+        self.request(op+"/schema",{"expected_revision":1,"column":{"key":"note","label":"Note","type":"text"}},csrf,409)
+        self.assertEqual(self.request(op+"/records")["records"][0]["values"],{"name":"Old","amount":1})
+        self.request(op+"/records",{"values":{"name":"Invalid","amount":5,"customer":old}},csrf,400)
+        rid=self.request(op+"/records",{"values":{"name":"New","amount":10,"customer":alpha}},csrf,201)["id"]
+        self.request(op+"/records",{"values":{"name":"Newer","amount":20,"customer":beta}},csrf,201)
+        result=self.request(op+"/query",{"filters":[{"column":"amount","operator":"gte","value":10}],"sort":{"column":"amount","direction":"desc"}},csrf)
+        self.assertEqual([r["values"]["amount"] for r in result["records"]],[20,10])
+        result=self.request(op+"/query",{"filters":[{"column":"customer","operator":"eq","value":alpha},{"column":"name","operator":"contains","value":"New"}]},csrf)
+        self.assertEqual([r["id"] for r in result["records"]],[rid])
+        self.request(op+"/query",{"filters":[{"column":"amount","operator":"contains","value":"10"}]},csrf,400)
+        self.request(cp+"/records/"+alpha+"/archive",{"revision":1},csrf,409)
+        self.request(op+"/records/"+rid,{"revision":1,"values":{"name":"New","amount":10,"customer":None}},csrf)
+        self.request(cp+"/records/"+alpha+"/archive",{"revision":1},csrf)
+        self.request(op+"/records",{"values":{"name":"Invalid","customer":alpha}},csrf,400)
+        self.assertEqual(len(self.request(op+"/query",{"filters":[{"column":"customer","operator":"empty"}]},csrf)["records"]),2)
+
 if __name__=="__main__": unittest.main()

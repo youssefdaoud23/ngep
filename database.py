@@ -29,8 +29,9 @@ def sql_pg(statement):
     # Translate only the fixed SQLite dialect constructs in NGEP's own SQL.
     # All values remain parameters; never accept SQL from users.
     s=statement.strip()
-    if s=="PRAGMA table_info(apps)":
-        return "SELECT column_name AS name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='apps'"
+    if s in ("PRAGMA table_info(apps)","PRAGMA table_info(data_tables)"):
+        table=s.split("(")[1][:-1]
+        return "SELECT column_name AS name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='"+table+"'"
     if s=="INSERT OR IGNORE INTO app_favorites VALUES(?,?)":s="INSERT INTO app_favorites VALUES(?,?) ON CONFLICT DO NOTHING"
     s=s.replace("s.rowid","s.submission_order")
     if s.startswith("CREATE TABLE"):

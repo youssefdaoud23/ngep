@@ -15,6 +15,7 @@ import analytics
 import business_rules
 import agent_access
 import database
+import data_query
 
 DB = os.getenv("NGEP_DB", "studio.db")
 PG_DSN,PG_SCHEMA=database.pg_settings()
@@ -96,6 +97,7 @@ def initialize_schema(c,recover=True):
     CREATE TABLE IF NOT EXISTS submission_records(submission_id TEXT PRIMARY KEY REFERENCES submissions(id), record_id TEXT NOT NULL UNIQUE REFERENCES data_records(id));
     """)
     if "draft_revision" not in {r["name"] for r in c.execute("PRAGMA table_info(apps)")}:c.execute("ALTER TABLE apps ADD COLUMN draft_revision INTEGER NOT NULL DEFAULT 1")
+    data_query.initialize(c)
     automation.initialize(c,recover=recover)
     identity.initialize(c)
     c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
@@ -308,8 +310,8 @@ def validate_values(schema,values):
     if state["errors"]:raise ValueError(state["errors"][0])
     return out
 
-COLUMN_TYPES={"text","number","boolean","date","email"}
-COMPATIBLE={"text":{"text","textarea","select","email","radio","time","url"},"number":{"number"},"boolean":{"checkbox","switch"},"date":{"date"},"email":{"email"}}
+COLUMN_TYPES={"text","number","boolean","date","email","relation"}
+COMPATIBLE={"text":{"text","textarea","select","email","radio","time","url"},"number":{"number"},"boolean":{"checkbox","switch"},"date":{"date"},"email":{"email"},"relation":set()}
 
 def validate_table(body):
     name,cols=body.get("name"),body.get("columns")
@@ -321,17 +323,23 @@ def validate_table(body):
         key,label,kind=col.get("key"),col.get("label"),col.get("type")
         if not isinstance(key,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}",key) or key in seen: raise ValueError("Column keys must be unique lowercase identifiers (1–40 characters)")
         if not isinstance(label,str) or not label.strip() or len(label)>100 or not isinstance(kind,str) or kind not in COLUMN_TYPES: raise ValueError("Invalid column label or type")
-        seen.add(key); clean.append({"key":key,"label":label.strip(),"type":kind,"required":col.get("required") is True})
+        entry={"key":key,"label":label.strip(),"type":kind,"required":col.get("required") is True}
+        if kind=="relation":
+            if entry["required"]:raise ValueError("Relationship columns must be optional in this release")
+            target=col.get("target_table");target_label=col.get("target_label")
+            if not isinstance(target,str) or not data_query.TABLE_ID.fullmatch(target) or not isinstance(target_label,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}",target_label):raise ValueError("Invalid relationship target")
+            entry.update(target_table=target,target_label=target_label)
+        seen.add(key);clean.append(entry)
     return name.strip(),clean
 
 def table_info(row):
-    return {"id":row["id"],"name":row["name"],"columns":json.loads(row["columns_json"]),"created":row["created"]}
+    return {"id":row["id"],"name":row["name"],"columns":json.loads(row["columns_json"]),"created":row["created"],"schema_revision":row["schema_revision"]}
 
 def get_table(c,ident):
     row=c.execute("SELECT * FROM data_tables WHERE id=?",(ident,)).fetchone()
     return table_info(row) if row else None
 
-def validate_record(table,values):
+def validate_record(table,values,c):
     if not isinstance(values,dict): raise ValueError("Invalid record")
     columns={col["key"]:col for col in table["columns"]}
     if set(values)-set(columns): raise ValueError("Unknown column")
@@ -342,7 +350,9 @@ def validate_record(table,values):
             if col["required"]: raise ValueError(col["label"]+" is required")
             out[key]=None; continue
         kind=col["type"]
-        if kind=="boolean":
+        if kind=="relation":
+            data_query.validate_reference(c,col,v)
+        elif kind=="boolean":
             if type(v) is not bool: raise ValueError("Invalid boolean")
         elif kind=="number":
             if type(v) not in (int,float) or not -1e15<=v<=1e15: raise ValueError("Invalid number")
@@ -366,9 +376,10 @@ def list_records(c,table_id,offset=0):
     return {"records":[record_info(r) for r in rows[:50]],"has_more":len(rows)>50,"offset":offset}
 
 def insert_record(c,table,values):
-    values=validate_record(table,values)
+    values=validate_record(table,values,c)
     ident=secrets.token_hex(16)
     c.execute("INSERT INTO data_records(id,table_id,values_json) VALUES(?,?,?)",(ident,table["id"],json.dumps(values,ensure_ascii=False)))
+    data_query.sync_links(c,table,ident,values)
     return ident
 
 def all_nodes(schema):
@@ -843,9 +854,26 @@ class Handler(BaseHTTPRequestHandler):
                 if c.execute("SELECT count(*) FROM data_tables").fetchone()[0]>=100: raise ValueError("Maximum 100 tables")
                 if c.execute("SELECT 1 FROM data_tables WHERE name=?",(name,)).fetchone(): return self.respond(409,{"error":"Table name already exists"})
                 ident=secrets.token_hex(12)
+                data_query.check_relations(c,ident,columns,get_table)
                 c.execute("INSERT INTO data_tables(id,name,columns_json) VALUES(?,?,?)",(ident,name,json.dumps(columns)))
                 c.commit()
                 return self.respond(201,{"id":ident})
+        query_match=re.fullmatch(r"/api/tables/([a-f0-9]{24})/(query|schema)",path)
+        if method=="POST" and query_match:
+            ident,action=query_match.groups();body=self.body()
+            with db() as c:
+                if action=="schema":c.execute("BEGIN IMMEDIATE")
+                table=get_table(c,ident)
+                if not table:return self.respond(404,{"error":"Table not found"})
+                if action=="query":return self.respond(200,data_query.query(c,table,body,record_info))
+                if type(body.get("expected_revision")) is not int or body["expected_revision"]!=table["schema_revision"]:return self.respond(409,{"error":"Table schema changed; reload"})
+                column=body.get("column")
+                if not isinstance(column,dict) or column.get("required") is True:raise ValueError("Only new optional columns are allowed")
+                _,columns=validate_table({"name":table["name"],"columns":table["columns"]+[column]})
+                data_query.check_relations(c,ident,columns,get_table)
+                c.execute("UPDATE data_tables SET columns_json=?,schema_revision=schema_revision+1 WHERE id=?",(json.dumps(columns),ident))
+                c.commit()
+                return self.respond(200,{"schema_revision":table["schema_revision"]+1})
         metric_match=re.fullmatch(r"/api/tables/([a-f0-9]{24})/analytics",path)
         if method=="POST" and metric_match:
             body=self.body()
@@ -861,7 +889,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not table: return self.respond(404,{"error":"Table not found"})
                 if path=="/api/tables/"+ident:
                     if method=="GET": return self.respond(200,table)
-                    return self.respond(405,{"error":"Table definitions are immutable in this version"})
+                    return self.respond(405,{"error":"Use the schema endpoint to append optional columns"})
                 if method=="GET" and not record_id:
                     offset=int(parse_qs(urlsplit(self.path).query).get("offset",["0"])[0])
                     if not 0<=offset<=100000: raise ValueError("Invalid offset")
@@ -869,6 +897,7 @@ class Handler(BaseHTTPRequestHandler):
                 if method!="POST": return self.respond(405,{"error":"Method not supported"})
                 body=self.body()
                 c.execute("BEGIN IMMEDIATE")
+                table=get_table(c,ident)
                 if not record_id:
                     rid=insert_record(c,table,body.get("values"))
                     c.commit()
@@ -878,10 +907,12 @@ class Handler(BaseHTTPRequestHandler):
                 if type(body.get("revision")) is not int or body["revision"]!=row["revision"]:
                     return self.respond(409,{"error":"Record changed; reload before editing"})
                 if action=="archive":
+                    if data_query.incoming(c,record_id):return self.respond(409,{"error":"Record is referenced by active records; clear their relationships before archiving"})
                     c.execute("UPDATE data_records SET archived=1,revision=revision+1,updated=CURRENT_TIMESTAMP WHERE id=?",(record_id,))
                 else:
-                    values=validate_record(table,body.get("values"))
+                    values=validate_record(table,body.get("values"),c)
                     c.execute("UPDATE data_records SET values_json=?,revision=revision+1,updated=CURRENT_TIMESTAMP WHERE id=?",(json.dumps(values,ensure_ascii=False),record_id))
+                    data_query.sync_links(c,table,record_id,values)
                 c.commit()
                 return self.respond(200,{"ok":True,"revision":row["revision"]+1})
         if method=="GET" and path=="/api/automation/targets":
