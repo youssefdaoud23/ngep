@@ -18,6 +18,16 @@ Use mature low-code IDE conventions: a component library, hierarchical outline, 
 - More capable visual runtime components, data grids, accessibility and usability testing. Keep real Neptune migration behavior and external integrations separately certified.
 
 
-## 0.30 reusable blocks and adjustable panels
+## 0.30 reusable blocks and adjustable panels (accepted; PR 13 / CI 46187627157)
 
 Private account-owned reusable component snapshots, versioned independently of app publication. Extract only the supported local input/display/layout subtree after canonical validation. Reject all contextual dependencies, including incoming/outgoing rules and mappings, API parameter sources and action/integration nodes. Insertion is an independent fresh-ID copy at current page root; normal draft limits, undo/redo, save and publish still apply. No live linking or cross-account sharing. Desktop width presets are persisted locally, and additional typed width/tone/size controls are React-driven. Advanced binding/analytics/actions remain separate work.
+
+### Actual designer screenshots
+
+Captured with headless Chromium from a fresh loopback-only NGEP fixture using the built-in synthetic Purchase request sample, final v0.30 code. No production/customer data. The browser, fixture database and caches were disposable.
+
+- [Light mode](docs/screenshots/designer-v030-light.jpg)
+- [Dark mode](docs/screenshots/designer-v030-dark.jpg)
+- [Phone-width design mode](docs/screenshots/designer-v030-phone.jpg)
+
+The designer's reusable block shortcut is visible above the component palette; text color inherits the theme rather than the app accent. These are actual screenshots, not mockups. Device width mode is a constrained design surface, not browser/device emulation.
