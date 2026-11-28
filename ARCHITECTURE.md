@@ -38,6 +38,9 @@ Optional direct TLS with operator certificates, secure cookies and TLS 1.2 minim
 ## OIDC (0.8.4)
 Optional single issuer, explicit HTTPS endpoints and confidential client, authorization code + S256 PKCE, one-time browser-bound state, nonce and signed RS256 ID tokens with issuer/audience/subject/time checks. Only existing enabled managed accounts explicitly linked by issuer/client/subject can sign in. Local account roles remain authoritative; no email linking or automatic provisioning. Tokens are ephemeral. Direct TLS and real IdP configuration required. No provider logout synchronization, group mapping or live IdP certification.
 
+## Visual designer (0.9)
+Optional schema-v2 theme and page layout enums, per-node width and controlled component types. Rendering uses validated attributes and static CSS, no user code. Editor history is local; duplicates receive new IDs. Additive draft_revision column and BEGIN IMMEDIATE compare-and-swap protect concurrent edits and atomically create publication snapshots. All legacy published schemas remain unchanged.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 

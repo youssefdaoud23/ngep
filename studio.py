@@ -34,8 +34,8 @@ except ValueError as exc:
 SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
 LEGACY_TYPES = {"text", "textarea", "number", "checkbox", "heading"}
-INPUT_TYPES = {"text", "textarea", "number", "checkbox", "email", "date", "select"}
-STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result", "sap_result"}
+INPUT_TYPES = {"text", "textarea", "number", "checkbox", "email", "date", "select", "radio", "switch", "time", "url"}
+STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result", "sap_result", "callout", "badge", "metric", "spacer"}
 CONTAINER_TYPES = {"section", "columns"}
 TYPES = INPUT_TYPES | STATIC_TYPES | CONTAINER_TYPES
 MAX_NODES = 100
@@ -94,6 +94,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS api_operations(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, definition TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS submission_records(submission_id TEXT PRIMARY KEY REFERENCES submissions(id), record_id TEXT NOT NULL UNIQUE REFERENCES data_records(id));
         """)
+        if "draft_revision" not in {r["name"] for r in c.execute("PRAGMA table_info(apps)")}:c.execute("ALTER TABLE apps ADD COLUMN draft_revision INTEGER NOT NULL DEFAULT 1")
         automation.initialize(c)
         identity.initialize(c)
         oidc.initialize(c)
@@ -129,11 +130,14 @@ def validate_schema(value):
         label = text(f.get("label"),120,"label")
         clean={"id":ident,"type":kind,"label":label,"required":f.get("required") is True and kind in INPUT_TYPES}
         if legacy: return clean
+        if "width" in f:
+            if f["width"] not in ("auto","full"):raise ValueError("Invalid component width")
+            clean["width"]=f["width"]
         if kind in INPUT_TYPES:
             clean["help"]=text(f.get("help",""),300,"help",True)
-            if kind in {"text","textarea","email","number"}:
+            if kind in {"text","textarea","email","number","url"}:
                 clean["placeholder"]=text(f.get("placeholder",""),160,"placeholder",True)
-        if kind=="select":
+        if kind in ("select","radio"):
             options=f.get("options")
             if not isinstance(options,list) or not 1<=len(options)<=50: raise ValueError("Select requires 1–50 options")
             clean["options"]=[text(v,100,"option") for v in options]
@@ -153,8 +157,19 @@ def validate_schema(value):
             table_id=f.get("table_id","")
             if not isinstance(table_id,str) or (table_id and not re.fullmatch(r"[a-f0-9]{24}",table_id)): raise ValueError("Invalid table ID")
             clean["table_id"]=table_id
-        if kind=="paragraph":
-            clean["content"]=text(f.get("content",""),2000,"paragraph",True)
+        if kind in ("paragraph","callout"):
+            clean["content"]=text(f.get("content",""),2000,"content",True)
+        if kind in ("callout","badge"):
+            tone=f.get("tone","info")
+            if tone not in ("info","success","warning","danger","neutral"):raise ValueError("Invalid component tone")
+            clean["tone"]=tone
+        if kind=="metric":
+            clean["value"]=text(f.get("value","0"),100,"metric value",True)
+            clean["content"]=text(f.get("content",""),300,"metric description",True)
+        if kind=="spacer":
+            size=f.get("size","medium")
+            if size not in ("small","medium","large"):raise ValueError("Invalid spacer size")
+            clean["size"]=size
         if kind in CONTAINER_TYPES:
             children=f.get("children")
             if not isinstance(children,list) or len(children)>MAX_NODES: raise ValueError("Invalid container children")
@@ -177,8 +192,18 @@ def validate_schema(value):
         label=text(page.get("label"),100,"page name")
         children=page.get("children")
         if not isinstance(children,list) or len(children)>MAX_NODES: raise ValueError("Invalid page children")
-        clean.append({"id":ident,"label":label,"children":[node(f,1) for f in children]})
+        entry={"id":ident,"label":label,"children":[node(f,1) for f in children]}
+        if "layout" in page:
+            if page["layout"] not in ("stack","grid"):raise ValueError("Invalid page layout")
+            entry["layout"]=page["layout"]
+        clean.append(entry)
     result={**base,"schema_version":2,"pages":clean}
+    if "theme" in value:
+        theme=value["theme"]
+        if not isinstance(theme,dict):raise ValueError("Invalid app theme")
+        palette=theme.get("palette","blue");density=theme.get("density","comfortable");width=theme.get("width","standard")
+        if palette not in ("blue","slate","forest","amber","rose") or density not in ("comfortable","compact") or width not in ("narrow","standard","wide"):raise ValueError("Invalid app theme")
+        result["theme"]={"palette":palette,"density":density,"width":width}
     if "workflow_target" in value:
         alias=value["workflow_target"]
         if not isinstance(alias,str) or not automation.ALIAS.fullmatch(alias): raise ValueError("Invalid workflow target")
@@ -212,8 +237,8 @@ def validate_values(schema, values):
     if set(values)-set(fields): raise ValueError("Unknown field")
     for key,f in fields.items():
         kind=f["type"]
-        v = values.get(key, False if kind=="checkbox" else "")
-        if kind=="checkbox":
+        v = values.get(key, False if kind in ("checkbox","switch") else "")
+        if kind in ("checkbox","switch"):
             if type(v) is not bool: raise ValueError("Invalid checkbox")
             if f["required"] and not v: raise ValueError(f["label"]+" is required")
         elif kind=="number":
@@ -222,8 +247,13 @@ def validate_values(schema, values):
         else:
             if not isinstance(v,str) or len(v)>10000: raise ValueError("Invalid text")
             if f["required"] and not v.strip(): raise ValueError(f["label"]+" is required")
-            if v and kind=="select" and v not in f["options"]: raise ValueError("Invalid select option")
+            if v and kind in ("select","radio") and v not in f["options"]: raise ValueError("Invalid select option")
             if v and kind=="email" and (len(v)>254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",v)): raise ValueError("Invalid email")
+            if v and kind=="time" and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d",v):raise ValueError("Invalid time")
+            if v and kind=="url":
+                u=urlsplit(v)
+                if len(v)>2048 or u.scheme not in ("http","https") or not u.hostname or u.username is not None or any(ch.isspace() or ord(ch)<32 for ch in v):raise ValueError("Invalid HTTP(S) URL")
+                _=u.port
             if v and kind=="date":
                 try:
                     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",v): raise ValueError()
@@ -233,7 +263,7 @@ def validate_values(schema, values):
     return out
 
 COLUMN_TYPES={"text","number","boolean","date","email"}
-COMPATIBLE={"text":{"text","textarea","select","email"},"number":{"number"},"boolean":{"checkbox"},"date":{"date"},"email":{"email"}}
+COMPATIBLE={"text":{"text","textarea","select","email","radio","time","url"},"number":{"number"},"boolean":{"checkbox","switch"},"date":{"date"},"email":{"email"}}
 
 def validate_table(body):
     name,cols=body.get("name"),body.get("columns")
@@ -774,22 +804,24 @@ class Handler(BaseHTTPRequestHandler):
         with db() as c:
             app=c.execute("SELECT * FROM apps WHERE id=?",(ident,)).fetchone()
             if not app or not identity.permitted(c,self.actor,ident): return self.respond(404,{"error":"Application not found"})
-            if method=="GET" and action is None: return self.respond(200,{"id":ident,"draft":json.loads(app["draft"]),"published":app["published"]})
-            if method=="POST" and action is None:
-                schema=validate_schema(self.body())
-                check_bindings(c,schema)
-                c.execute("UPDATE apps SET name=?,draft=? WHERE id=?",(schema["name"],json.dumps(schema),ident))
-                c.commit()
-                return self.respond(200,{"ok":True})
-            if method=="POST" and action=="publish":
+            if method=="GET" and action is None: return self.respond(200,{"id":ident,"draft":json.loads(app["draft"]),"published":app["published"],"revision":app["draft_revision"]})
+            if method=="POST" and action in (None,"publish"):
+                body=self.body()
                 c.execute("BEGIN IMMEDIATE")
                 app=c.execute("SELECT * FROM apps WHERE id=?",(ident,)).fetchone()
-                check_bindings(c,json.loads(app["draft"]),publishing=True)
-                version=app["published"]+1
-                c.execute("INSERT INTO versions VALUES(?,?,?)",(ident,version,app["draft"]))
-                c.execute("UPDATE apps SET published=? WHERE id=?",(version,ident))
+                if type(body.get("expected_revision")) is not int:return self.respond(400,{"error":"expected_revision is required; reload the designer"})
+                if body["expected_revision"]!=app["draft_revision"]:return self.respond(409,{"error":"Draft changed in another session; reopen it before saving"})
+                schema=validate_schema(body) if action is None else json.loads(app["draft"])
+                publish=action=="publish" or body.get("publish") is True
+                check_bindings(c,schema,publishing=publish)
+                version=app["published"];revision=app["draft_revision"]+1
+                encoded=json.dumps(schema)
+                if publish:
+                    version+=1
+                    c.execute("INSERT INTO versions VALUES(?,?,?)",(ident,version,encoded))
+                c.execute("UPDATE apps SET name=?,draft=?,published=?,draft_revision=? WHERE id=?",(schema["name"],encoded,version,revision,ident))
                 c.commit()
-                return self.respond(200,{"version":version})
+                return self.respond(200,{"ok":True,"version":version,"revision":revision})
             if method=="GET" and action=="submissions":
                 rows=c.execute("SELECT s.*, sr.record_id FROM submissions s LEFT JOIN submission_records sr ON s.id=sr.submission_id WHERE s.app_id=? ORDER BY s.rowid DESC LIMIT 100",(ident,))
                 return self.respond(200,[{"id":r["id"],"version":r["version"],"created":r["created"],"delivery":r["delivery"],"record_id":r["record_id"],"values":json.loads(r["values_json"])} for r in rows])

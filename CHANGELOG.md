@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.0 — 2026-11-28
+Responsive visual designer: searchable palette, templates, undo/redo, duplication, device preview, theme/density/width, radio/toggle/time/URL and decorative components. Additive optimistic draft revisions, atomic save/publish and stale-write protection. Existing published schema and application data preserved.
+
 ## 0.8.4 — 2026-11-28
 Optional direct-TLS OIDC SSO with one-time browser-bound state, PKCE, signed ID token validation and administrator-managed subject linking. No self-registration or IdP role mapping. Live IdP acceptance remains pending.
 

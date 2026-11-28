@@ -7,3 +7,32 @@
 .ai-review{display:grid;gap:12px;margin-top:20px}.ai-review>.panel{background:#f8faff}.ai-review>.panel .panel{background:#fff}.ai-review .runtime-page{background:#fff;padding:12px;border-radius:8px}
 
 .sap-widget{border:1px solid #dbe3ed;border-radius:8px;padding:12px;background:#fff}.sap-widget .table-wrap{margin-top:12px}
+
+/* NGEP visual designer and runtime design tokens; no user-authored CSS. */
+[data-palette]{--app-accent:#315cdb;--app-soft:#e9efff;--app-border:#d6e0f5}
+[data-palette=slate]{--app-accent:#334155;--app-soft:#e9eef4;--app-border:#cbd5e1}
+[data-palette=forest]{--app-accent:#18734b;--app-soft:#e2f3e9;--app-border:#b9ddcb}
+[data-palette=amber]{--app-accent:#9a510a;--app-soft:#fff1da;--app-border:#efd3a8}
+[data-palette=rose]{--app-accent:#a62e54;--app-soft:#fce7ef;--app-border:#efc4d3}
+[data-palette] button.primary{background:var(--app-accent);border-color:var(--app-accent)}
+[data-palette] .active-tab{background:var(--app-soft);color:var(--app-accent);border-color:var(--app-accent)}
+[data-palette] .node.selected{outline-color:var(--app-accent)}
+[data-palette] .layout-section,[data-palette] .layout-columns{border-color:var(--app-border)}
+[data-density=compact] .runtime-page,[data-density=compact] .layout-stack,[data-density=compact] .layout-grid{gap:6px}
+[data-density=compact] input:not([type=checkbox]):not([type=radio]),[data-density=compact] textarea,[data-density=compact] select{padding:6px 8px}
+.runtime[data-app-width=narrow]{max-width:640px}.runtime[data-app-width=wide]{max-width:1380px}
+.runtime,.canvas{container-type:inline-size}
+.runtime-page[data-layout=grid],.tree-list[data-layout=grid]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.runtime-page[data-layout=grid]>h2,.runtime-page[data-layout=grid]>hr,.runtime-page[data-layout=grid]>[data-width=full],.tree-list[data-layout=grid]>.drop-target,.tree-list[data-layout=grid]>[data-width=full]{grid-column:1/-1}
+.layout-grid>[data-width=full],.tree-columns>[data-width=full]{grid-column:1/-1}
+.preview-device[data-device=tablet]{max-width:768px}.preview-device[data-device=phone]{max-width:390px}
+@container (max-width:540px){.runtime-page[data-layout=grid],.tree-list[data-layout=grid],.layout-grid,.tree-columns{grid-template-columns:1fr}}
+@media(max-width:700px){.runtime-page[data-layout=grid],.tree-list[data-layout=grid]{grid-template-columns:1fr}}
+.radio-group{border:1px solid #dbe3ee;border-radius:8px;padding:12px;min-width:0;margin:0}.radio-group legend{font-weight:600;padding:0 4px}.radio-group label{display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0}.radio-group input[type=radio]{display:inline-block;width:auto;margin:0;padding:0}
+input[role=switch]{appearance:none;width:36px;height:20px;border-radius:20px;background:#aab7c8;vertical-align:middle;position:relative;cursor:pointer}input[role=switch]::before{content:"";position:absolute;top:3px;left:3px;background:white;border-radius:50%;width:14px;height:14px}input[role=switch]:checked{background:var(--app-accent,#315cdb)}input[role=switch]:checked::before{left:19px}
+.callout,.app-badge{--tone-bg:#e9efff;--tone-fg:#24499d;background:var(--tone-bg);color:var(--tone-fg)}
+[data-tone=success]{--tone-bg:#e2f3e9;--tone-fg:#176340}[data-tone=warning]{--tone-bg:#fff1da;--tone-fg:#87510f}[data-tone=danger]{--tone-bg:#fce4e6;--tone-fg:#a32935}[data-tone=neutral]{--tone-bg:#edf1f6;--tone-fg:#475569}
+.callout{border-left:4px solid var(--tone-fg);border-radius:6px;padding:12px;min-width:0}.callout p{margin:6px 0 0;color:inherit;white-space:pre-wrap}.app-badge{display:inline-block;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;justify-self:start}
+.metric-card{border:1px solid var(--app-border,#dbe3ee);border-radius:10px;padding:16px;display:grid;gap:6px}.metric-card p{margin:0}.metric-card strong{font-size:28px;color:var(--app-accent,#315cdb);overflow-wrap:anywhere}.metric-card small{color:#64748b}.component-spacer[data-size=small]{height:8px}.component-spacer[data-size=medium]{height:20px}.component-spacer[data-size=large]{height:40px}
+.properties{max-height:calc(100vh - 150px);overflow:auto;position:sticky;top:12px}.properties h3{margin-top:12px}.workspace>.stack{max-height:calc(100vh - 150px);overflow:auto;position:sticky;top:12px}
+@media(max-width:1050px){.properties,.workspace>.stack{position:static;max-height:none}}

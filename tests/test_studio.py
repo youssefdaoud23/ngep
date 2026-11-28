@@ -60,6 +60,12 @@ class StudioTest(unittest.TestCase):
             payload=json.load(res)
             self.assertEqual(res.code,expected,str(payload))
             return payload
+    def save_draft(self,path,schema,csrf,expected=200):
+        revision=self.request(path)["revision"]
+        return self.request(path,{**schema,"expected_revision":revision},csrf,expected)
+    def publish(self,path,csrf,expected=200):
+        revision=self.request(path)["revision"]
+        return self.request(path+"/publish",{"expected_revision":revision},csrf,expected)
     def test_network_policy(self):
         from studio import parse_allowed_networks, allowed_peer, DEFAULT_NETWORKS
         defaults=parse_allowed_networks(DEFAULT_NETWORKS)
@@ -102,16 +108,16 @@ class StudioTest(unittest.TestCase):
         ident=self.request("/api/apps",schema,csrf,201)["id"]
         p="/api/apps/"+ident
         self.request(p+"/runtime",expected=409)
-        self.assertEqual(self.request(p+"/publish",{},csrf)["version"],1)
+        self.assertEqual(self.publish(p,csrf)["version"],1)
         self.assertEqual(self.request(p+"/runtime")["schema"]["name"],"Inventory")
         self.request(p+"/submit",{"version":1,"values":{"qty":""}},csrf,400)
         self.request(p+"/submit",{"version":1,"values":{"qty":True}},csrf,400)
         self.request(p+"/submit",{"version":1,"values":{"qty":3,"extra":1}},csrf,400)
         self.assertEqual(self.request(p+"/submit",{"version":1,"values":{"qty":3}},csrf,201)["delivery"],"not_configured")
         schema["name"]="Updated"
-        self.request(p,schema,csrf)
+        self.save_draft(p,schema,csrf)
         self.assertEqual(self.request(p+"/runtime")["schema"]["name"],"Inventory")
-        self.assertEqual(self.request(p+"/publish",{},csrf)["version"],2)
+        self.assertEqual(self.publish(p,csrf)["version"],2)
         self.request(p+"/submit",{"version":1,"values":{"qty":3}},csrf,409)
         self.assertEqual(self.request(p+"/runtime")["schema"]["name"],"Updated")
         self.assertEqual(self.request(p+"/submissions")[0]["values"],{"qty":3})
@@ -124,7 +130,7 @@ class StudioTest(unittest.TestCase):
         legacy={"name":"Legacy","fields":[{"id":"qty","type":"number","label":"Quantity","required":True}]}
         ident=self.request("/api/apps",legacy,csrf,201)["id"]
         p="/api/apps/"+ident
-        self.request(p+"/publish",{},csrf)
+        self.publish(p,csrf)
         self.request(p+"/submit",{"version":1,"values":{"qty":7}},csrf,201)
         schema={"name":"Order","schema_version":2,"workflow":False,"pages":[
             {"id":"first","label":"Details","children":[{"id":"group","type":"section","label":"Details","children":[
@@ -132,9 +138,9 @@ class StudioTest(unittest.TestCase):
                 {"id":"email","type":"email","label":"Email","required":True},
                 {"id":"layout","type":"columns","label":"More","children":[{"id":"date","type":"date","label":"Date","required":True},{"id":"choice","type":"select","label":"Choice","options":["A","B"],"required":True}]}]}]},
             {"id":"second","label":"Confirm","children":[{"id":"explain","type":"paragraph","label":"Info","content":"Test"},{"id":"agree","type":"checkbox","label":"Confirm","required":True}]}]}
-        self.request(p,schema,csrf)
+        self.save_draft(p,schema,csrf)
         self.assertIn("fields",self.request(p+"/runtime")["schema"])
-        self.assertEqual(self.request(p+"/publish",{},csrf)["version"],2)
+        self.assertEqual(self.publish(p,csrf)["version"],2)
         self.assertEqual(self.request(p+"/runtime")["schema"]["pages"][1]["label"],"Confirm")
         values={"qty":2,"email":"sample@example.com","date":"2026-11-28","choice":"A","agree":True}
         for invalid in ({"choice":"C"},{"date":"2026-02-30"},{"email":"bad"},{"agree":False},{"qty":""},{"group":"bad"}):
@@ -189,10 +195,10 @@ class StudioTest(unittest.TestCase):
         ]}],"data_binding":{"table_id":table,"mapping":{"m":"material","q":"qty"}}}
         aid=self.request("/api/apps",schema,csrf,201)["id"]
         ap="/api/apps/"+aid
-        self.request(ap+"/publish",{},csrf,400)
+        self.publish(ap,csrf,400)
         schema["data_binding"]["mapping"]["a"]="active"
-        self.request(ap,schema,csrf)
-        self.assertEqual(self.request(ap+"/publish",{},csrf)["version"],1)
+        self.save_draft(ap,schema,csrf)
+        self.assertEqual(self.publish(ap,csrf)["version"],1)
         self.assertEqual(self.request(ap+"/runtime")["schema"]["data_binding"],schema["data_binding"])
         invalid={"m":"   ","q":4,"a":False}
         self.request(ap+"/submit",{"version":1,"values":invalid},csrf,400)
@@ -206,7 +212,7 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(len(self.request(ap+"/submissions")),1)
         self.assertEqual(self.request(ap+"/submissions")[0]["record_id"],s["record_id"])
         schema["data_binding"]["mapping"]["q"]="material"
-        self.request(ap,schema,csrf,400)
+        self.save_draft(ap,schema,csrf,400)
 
     def test_api_designer(self):
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -233,7 +239,7 @@ class StudioTest(unittest.TestCase):
         self.request("/api/apps",schema,csrf,400)
         schema["pages"][0]["children"][0]["operation_id"]=oid
         aid=self.request("/api/apps",schema,csrf,201)["id"]
-        self.request("/api/apps/"+aid+"/publish",{},csrf)
+        self.publish("/api/apps/"+aid,csrf)
         self.assertEqual(self.request("/api/apps/"+aid+"/runtime")["schema"]["pages"][0]["children"][0]["operation_id"],oid)
 
     def test_workflow_outbox(self):
@@ -244,7 +250,7 @@ class StudioTest(unittest.TestCase):
         schema={"name":"Workflow test","schema_version":2,"workflow":True,"workflow_target":"test","pages":[{"id":"page","label":"Page","children":[{"id":"f","type":"text","label":"Value","required":True}]}]}
         ident=self.request("/api/apps",schema,csrf,201)["id"]
         p="/api/apps/"+ident
-        self.request(p+"/publish",{},csrf)
+        self.publish(p,csrf)
         s=self.request(p+"/submit",{"version":1,"values":{"f":"hello"}},csrf,201)
         self.assertEqual(s["delivery"],"queued")
         job="/api/automation/jobs/"+s["job_id"]
@@ -260,7 +266,7 @@ class StudioTest(unittest.TestCase):
         self.assertIn(("/workflow",s["job_id"],{"app_id":ident,"version":1,"submission_id":s["id"],"values":{"f":"hello"}}),MockAPI.deliveries)
         self.request(job+"/retry",{"confirm":True},csrf,400)
         schema["workflow_target"]="failure"
-        self.request(p,schema,csrf);self.request(p+"/publish",{},csrf)
+        self.save_draft(p,schema,csrf);self.publish(p,csrf)
         s=self.request(p+"/submit",{"version":2,"values":{"f":"again"}},csrf,201)
         job="/api/automation/jobs/"+s["job_id"]
         wait_for(job,"uncertain",1)
@@ -280,7 +286,7 @@ class StudioTest(unittest.TestCase):
         self.request("/api/sap/services/unknown/metadata",expected=404)
         schema={"name":"SAP draft","schema_version":2,"pages":[{"id":"page","label":"Page","children":[{"id":"sap","type":"sap_result","label":"SAP","service":"unknown","entity":"Materials"}]}]}
         r=self.request("/api/apps",schema,csrf,201)
-        self.request("/api/apps/"+r["id"]+"/publish",{},csrf,400)
+        self.publish("/api/apps/"+r["id"],csrf,400)
 
     def test_ai_application_generation(self):
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -307,7 +313,7 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(len(self.request("/api/tables")),tables+1)
         p="/api/apps/"+r["id"]
         self.request(p+"/runtime",expected=409)
-        self.request(p+"/publish",{},csrf)
+        self.publish(p,csrf)
         children=schema["pages"][0]["children"]
         s=self.request(p+"/submit",{"version":1,"values":{children[0]["id"]:"Alice",children[1]["id"]:3}},csrf,201)
         self.assertIsNotNone(s["record_id"])
@@ -321,7 +327,7 @@ class StudioTest(unittest.TestCase):
         schema={"name":"Role app","schema_version":2,"pages":[{"id":"p","label":"Page","children":[{"id":"f","type":"text","label":"Input"},{"id":"w","type":"data_table","label":"Records","table_id":table}]}]}
         aid=self.request("/api/apps",schema,csrf,201)["id"]
         other=self.request("/api/apps",{"name":"Private app","fields":[]},csrf,201)["id"]
-        self.request("/api/apps/"+aid+"/publish",{},csrf);self.request("/api/apps/"+other+"/publish",{},csrf)
+        self.publish("/api/apps/"+aid,csrf);self.publish("/api/apps/"+other,csrf)
         uid=self.request("/api/admin/users",{"username":"runtime-test","password":"runtime-password-only","role":"user"},csrf,201)["id"]
         self.request("/api/admin/users/"+uid,{"revision":1,"role":"user","enabled":True,"grants":[aid]},csrf)
         admin=self.client
@@ -390,5 +396,24 @@ class StudioTest(unittest.TestCase):
         self.request("/api/connections",op,csrf,201)
         self.request("/api/admin/credentials",{**body,"revision":1,"enabled":False,"credential_action":"keep"},csrf)
         self.assertNotIn("rest-managed",self.request("/api/connections/config")["token_aliases"])
+
+    def test_visual_schema_and_atomic_revision(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        schema={"name":"Design test","schema_version":2,"theme":{"palette":"forest","density":"compact","width":"wide"},"pages":[{"id":"p","label":"Page","layout":"grid","children":[{"id":"choice","type":"radio","label":"Priority","options":["Normal","High"],"required":True},{"id":"switch","type":"switch","label":"Confirm","required":True},{"id":"time","type":"time","label":"Time"},{"id":"url","type":"url","label":"URL"},{"id":"notice","type":"callout","label":"Notice","content":"Text","tone":"success","width":"full"}]}]}
+        ident=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+ident
+        self.assertEqual(self.request(p)["revision"],1)
+        self.request(p,schema,csrf,400)
+        self.request(p,{**schema,"expected_revision":1,"publish":True},csrf)
+        self.assertEqual(self.request(p)["revision"],2)
+        self.request(p,{**schema,"name":"Stale","expected_revision":1},csrf,409)
+        self.assertEqual(self.request(p+"/runtime")["schema"]["theme"],schema["theme"])
+        self.assertEqual(self.request(p+"/runtime")["schema"]["pages"][0]["layout"],"grid")
+        good={"choice":"Normal","switch":True,"time":"13:25","url":"https://example.com"}
+        for invalid in ({"choice":"Other"},{"switch":False},{"time":"25:00"},{"url":"javascript:alert(1)"}):
+            self.request(p+"/submit",{"version":1,"values":{**good,**invalid}},csrf,400)
+        self.request(p+"/submit",{"version":1,"values":good},csrf,201)
+        self.request(p,{**schema,"expected_revision":2,"theme":{"palette":"invalid"}},csrf,400)
+        self.assertEqual(self.request(p)["revision"],2)
 
 if __name__=="__main__": unittest.main()

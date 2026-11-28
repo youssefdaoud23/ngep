@@ -2,12 +2,12 @@
 import json, os, re, secrets, threading
 import api_designer
 
-ALLOWED={"text","textarea","number","checkbox","email","date","select","heading","paragraph","divider","section","columns"}
+ALLOWED={"text","textarea","number","checkbox","email","date","select","radio","switch","time","url","heading","paragraph","divider","section","columns","callout","badge","metric","spacer"}
 SLOT=threading.BoundedSemaphore(1)
 SYSTEM="""You design business forms for NGEP Studio. Return one JSON object, no markdown.
 Structure: {"name":"App name","pages":[{"label":"Page name","children":[{"type":"section","label":"Details","children":[{"type":"text","label":"Name","required":true}]}]}]}.
-Allowed types: text, textarea, number, checkbox, email, date, select, heading, paragraph, divider, section, columns.
-Every component needs a nonempty label. Inputs can have required (boolean), help and placeholder (strings). Select needs options (array of distinct nonempty strings). Paragraph uses content (string). Section and columns need children (array of components). Do not add children to other types.
+Allowed types: text, textarea, number, checkbox, email, date, select, radio, switch, time, url, heading, paragraph, divider, section, columns, callout, badge, metric, spacer.
+Every component needs a nonempty label. Inputs can have required (boolean), help and placeholder (strings). Select and radio need options (array of distinct nonempty strings). Paragraph and callout use content (string); callout and badge may have tone (info, success, warning, danger, neutral). Metric has value and content strings. Spacer has size (small, medium, large). Section and columns need children (array of components). Do not add children to other types.
 Keep to 1–10 pages, at most 60 components and at most 4 nested levels. Include at least one input. No IDs, API URLs, existing table IDs, workflow triggers, scripts, credentials, HTML, executable code or external actions. The server assigns IDs and the user decides whether to create a database table. Use the requested language for labels. Only design the form, do not claim that approval processes or external systems are implemented."""
 
 KINDS={"ollama","openai","openai-responses","anthropic","gemini","compatible","cloud"}
@@ -63,11 +63,14 @@ def normalize(raw,validate_schema):
         kind=f.get("type")
         if not isinstance(kind,str) or kind not in ALLOWED: raise ValueError("AI proposal uses unsupported component type")
         allowed={"type","label"}
-        if kind in {"text","textarea","number","checkbox","email","date","select"}:
+        if kind in {"text","textarea","number","checkbox","email","date","select","radio","switch","time","url"}:
             allowed|={"required","help"}
-            if kind in {"text","textarea","number","email"}: allowed.add("placeholder")
-            if kind=="select": allowed.add("options")
-        if kind=="paragraph": allowed.add("content")
+            if kind in {"text","textarea","number","email","url"}: allowed.add("placeholder")
+            if kind in ("select","radio"): allowed.add("options")
+        if kind in ("paragraph","callout","metric"): allowed.add("content")
+        if kind in ("callout","badge"):allowed.add("tone")
+        if kind=="metric":allowed.add("value")
+        if kind=="spacer":allowed.add("size")
         if kind in {"section","columns"}: allowed.add("children")
         if set(f)-allowed: raise ValueError("AI proposal contains unsupported component properties")
         if "required" in f and type(f["required"]) is not bool: raise ValueError("Invalid required flag")
@@ -138,7 +141,7 @@ def table_plan(schema,fields):
         if not key or not key[0].isalpha():key="field_"+key
         key=key[:32];base=key;i=2
         while key in mapping.values():key=base+"_"+str(i);i+=1
-        kind={"number":"number","checkbox":"boolean","date":"date","email":"email"}.get(f["type"],"text")
+        kind={"number":"number","checkbox":"boolean","switch":"boolean","date":"date","email":"email"}.get(f["type"],"text")
         columns.append({"key":key,"label":f["label"][:100],"type":kind,"required":f["required"]})
         mapping[f["id"]]=key
     if not 1<=len(columns)<=30: raise ValueError("Automatic database creation requires 1–30 inputs")
