@@ -652,4 +652,41 @@ class StudioTest(unittest.TestCase):
         self.request(p+"/submit",b,other["csrf"],400)
         self.request(p+"/submit",{**b,"offline_scope":other["offline_scope"]},other["csrf"],400)
 
+    def test_packages_and_version_rollback(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        t=self.request("/api/tables",{"name":"Package inventory","columns":[{"key":"name","label":"Name","type":"text"}]},csrf,201)["id"]
+        self.request("/api/tables/"+t+"/records",{"values":{"name":"Never include customer data"}},csrf,201)
+        schema={"name":"Packaged app","schema_version":2,"workflow":True,"pages":[{"id":"p","label":"Page","children":[{"id":"f","type":"text","label":"Name"},{"id":"g","type":"data_table","label":"Grid","table_id":t}]}],"data_binding":{"table_id":t,"mapping":{"f":"name"}}}
+        a=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+a
+        self.publish(p,csrf)
+        package=self.request(p+"/package?version=1")
+        self.assertEqual(package,self.request(p+"/package?version=1"))
+        self.assertFalse(package["schema"]["workflow"]);self.assertNotIn("Never include customer data",json.dumps(package))
+        self.assertEqual(package["requirements"],[{"kind":"workflow"}])
+        bad={**package,"sha256":"0"*64}
+        self.request("/api/packages/import",{"name":"Imported app","package":bad,"confirm":True},csrf,400)
+        self.request("/api/packages/import",{"name":"Imported app","package":package,"confirm":False},csrf,400)
+        imported=self.request("/api/packages/import",{"name":"Imported app","package":package,"confirm":True},csrf,201)
+        draft=self.request("/api/apps/"+imported["id"])
+        new_table=draft["draft"]["data_binding"]["table_id"]
+        self.assertNotEqual(new_table,t);self.assertEqual(draft["published"],0)
+        self.assertEqual(self.request("/api/tables/"+new_table+"/records")["records"],[])
+        self.request("/api/packages/import",{"name":"Imported app","package":package,"confirm":True},csrf,400)
+        self.save_draft(p,{**schema,"name":"Changed app"},csrf);self.publish(p,csrf)
+        history=self.request(p+"/versions");self.assertEqual([v["version"] for v in history["versions"]],[2,1])
+        before=self.request(p+"/versions?version=1")["schema"]
+        self.request(p+"/rollback",{"version":1,"expected_revision":1,"confirm":True},csrf,409)
+        r=self.request(p+"/rollback",{"version":1,"expected_revision":history["revision"],"confirm":True},csrf)
+        self.assertEqual(r["version"],3)
+        self.assertEqual(self.request(p+"/runtime")["schema"],before)
+        self.assertEqual(self.request(p+"/versions?version=1")["schema"],before)
+        uid=self.request("/api/admin/users",{"username":"package-runtime","password":"test-package-password","role":"user"},csrf,201)["id"]
+        self.request("/api/admin/users/"+uid,{"revision":1,"role":"user","enabled":True,"grants":[a]},csrf)
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        ucsrf=self.request("/api/login",{"user":"package-runtime","password":"test-package-password"})["csrf"]
+        self.request(p+"/package",expected=403)
+        self.request(p+"/rollback",{"version":1,"expected_revision":r["revision"],"confirm":True},ucsrf,403)
+        self.request("/api/packages/import",{"name":"Forbidden","package":package,"confirm":True},ucsrf,403)
+
 if __name__=="__main__": unittest.main()

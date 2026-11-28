@@ -19,6 +19,7 @@ import data_query
 import sap_demo
 import sap_transactions
 import offline_sync
+import app_package
 DEMO_SERVICE=None
 
 DB = os.getenv("NGEP_DB", "studio.db")
@@ -1009,13 +1010,50 @@ class Handler(BaseHTTPRequestHandler):
                 check_bindings(c,schema)
                 c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",(ident,schema["name"],json.dumps(schema)))
             return self.respond(201,{"id":ident})
-        match=re.fullmatch(r"/api/apps/([a-f0-9]{24})(?:/(publish|runtime|submit|submissions|widget))?",path)
+        if method=="POST" and path=="/api/packages/import":
+            body=self.body()
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                result=app_package.import_package(c,body,all_nodes,validate_schema,validate_table,get_table,check_bindings,data_query.check_relations)
+                c.commit()
+            return self.respond(201,result)
+        match=re.fullmatch(r"/api/apps/([a-f0-9]{24})(?:/(publish|runtime|submit|submissions|widget|versions|package|rollback))?",path)
         if not match: return self.respond(404,{"error":"Not found"})
         ident,action=match.groups()
         with db() as c:
             app=c.execute("SELECT * FROM apps WHERE id=?",(ident,)).fetchone()
             if not app or not identity.permitted(c,self.actor,ident): return self.respond(404,{"error":"Application not found"})
             if method=="GET" and action is None: return self.respond(200,{"id":ident,"draft":json.loads(app["draft"]),"published":app["published"],"revision":app["draft_revision"]})
+            if method=="GET" and action in ("versions","package"):
+                query=parse_qs(urlsplit(self.path).query,max_num_fields=5)
+                selected=query.get("version",[""])[0]
+                if action=="versions" and not selected:
+                    return self.respond(200,{"published":app["published"],"revision":app["draft_revision"],"versions":[{"version":r["version"],"name":json.loads(r["schema"])["name"]} for r in c.execute("SELECT version,schema FROM versions WHERE app_id=? ORDER BY version DESC LIMIT 100",(ident,))]})
+                if action=="package" and selected=="draft":schema=json.loads(app["draft"])
+                else:
+                    if not selected:selected=str(app["published"])
+                    if not re.fullmatch(r"[1-9][0-9]{0,8}",selected):raise ValueError("Select a published version or saved draft")
+                    row=c.execute("SELECT schema FROM versions WHERE app_id=? AND version=?",(ident,int(selected))).fetchone()
+                    if not row:return self.respond(404,{"error":"Published version not found"})
+                    schema=json.loads(row["schema"])
+                if action=="package":return self.respond(200,app_package.export(c,schema,get_table,all_nodes,validate_schema,validate_table))
+                return self.respond(200,{"version":int(selected),"schema":schema})
+            if method=="POST" and action=="rollback":
+                body=self.body();target=body.get("version")
+                if body.get("confirm") is not True or type(target) is not int or target<1:raise ValueError("Confirm rollback to a published version")
+                c.execute("BEGIN IMMEDIATE")
+                app=c.execute("SELECT * FROM apps WHERE id=?",(ident,)).fetchone()
+                if type(body.get("expected_revision")) is not int or body["expected_revision"]!=app["draft_revision"]:return self.respond(409,{"error":"Draft changed; reload version history"})
+                row=c.execute("SELECT schema FROM versions WHERE app_id=? AND version=?",(ident,target)).fetchone()
+                if not row:return self.respond(404,{"error":"Published version not found"})
+                schema=json.loads(row["schema"])
+                # Validate current dependency configuration without expanding the historical
+                # published grid projection or modifying the original immutable snapshot.
+                check_bindings(c,validate_schema(schema),publishing=True)
+                version=app["published"]+1;revision=app["draft_revision"]+1
+                c.execute("INSERT INTO versions VALUES(?,?,?)",(ident,version,row["schema"]))
+                c.execute("UPDATE apps SET name=?,draft=?,published=?,draft_revision=? WHERE id=?",(schema["name"],row["schema"],version,revision,ident));c.commit()
+                return self.respond(200,{"version":version,"revision":revision,"restored_from":target})
             if method=="POST" and action in (None,"publish"):
                 body=self.body()
                 c.execute("BEGIN IMMEDIATE")
