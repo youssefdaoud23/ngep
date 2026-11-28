@@ -11,6 +11,7 @@ import sap_connector
 import identity
 import vault
 import oidc
+import analytics
 
 DB = os.getenv("NGEP_DB", "studio.db")
 VAULT_KEY_FILE=os.getenv("NGEP_VAULT_KEY_FILE",DB+".vault-key")
@@ -35,7 +36,7 @@ SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
 LEGACY_TYPES = {"text", "textarea", "number", "checkbox", "heading"}
 INPUT_TYPES = {"text", "textarea", "number", "checkbox", "email", "date", "select", "radio", "switch", "time", "url"}
-STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result", "sap_result", "callout", "badge", "metric", "spacer"}
+STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result", "sap_result", "callout", "badge", "metric", "spacer", "live_metric", "bar_chart"}
 CONTAINER_TYPES = {"section", "columns"}
 TYPES = INPUT_TYPES | STATIC_TYPES | CONTAINER_TYPES
 MAX_NODES = 100
@@ -153,10 +154,11 @@ def validate_schema(value):
             path=f.get("data_path","")
             if not isinstance(path,str) or len(path)>200 or (path and not re.fullmatch(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*",path)): raise ValueError("Invalid JSON data path")
             clean["data_path"]=path
-        if kind=="data_table":
+        if kind in ("data_table","live_metric","bar_chart"):
             table_id=f.get("table_id","")
             if not isinstance(table_id,str) or (table_id and not re.fullmatch(r"[a-f0-9]{24}",table_id)): raise ValueError("Invalid table ID")
             clean["table_id"]=table_id
+            if kind!="data_table":clean.update(analytics.spec(f,kind))
         if kind in ("paragraph","callout"):
             clean["content"]=text(f.get("content",""),2000,"content",True)
         if kind in ("callout","badge"):
@@ -388,10 +390,12 @@ def check_bindings(c,schema,publishing=False):
             operation=get_operation(c,ident)
             if not operation or operation["method"]!="GET": raise ValueError("Select a GET operation for each API result")
             if publishing: api_designer.validate_operation(operation,API_ORIGINS,rest_tokens(c))
-        if node["type"]=="data_table":
+        if node["type"] in ("data_table","live_metric","bar_chart"):
             ident=node.get("table_id","")
             if not ident and not publishing: continue
-            if not get_table(c,ident): raise ValueError("Select a valid table for each data table component")
+            table=get_table(c,ident)
+            if not table:raise ValueError("Select a valid table for each data component")
+            if node["type"]!="data_table":analytics.validate(table,node["type"],node,publishing)
     binding=schema.get("data_binding")
     if not binding: return
     table=get_table(c,binding["table_id"])
@@ -736,6 +740,13 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("INSERT INTO data_tables(id,name,columns_json) VALUES(?,?,?)",(ident,name,json.dumps(columns)))
                 c.commit()
                 return self.respond(201,{"id":ident})
+        metric_match=re.fullmatch(r"/api/tables/([a-f0-9]{24})/analytics",path)
+        if method=="POST" and metric_match:
+            body=self.body()
+            with db() as c:
+                table=get_table(c,metric_match.group(1))
+                if not table:return self.respond(404,{"error":"Table not found"})
+                return self.respond(200,analytics.run(c,table,body.get("kind"),body))
         table_match=re.fullmatch(r"/api/tables/([a-f0-9]{24})(?:/records(?:/([a-f0-9]{32})(?:/(archive))?)?)?",path)
         if table_match:
             ident,record_id,action=table_match.groups()
@@ -835,6 +846,10 @@ class Handler(BaseHTTPRequestHandler):
                 node=next((n for n in all_nodes(schema) if n["id"]==body.get("node_id")),None)
                 if not node: return self.respond(404,{"error":"Widget not found"})
                 kind=node["type"]
+                if kind in ("live_metric","bar_chart"):
+                    table=get_table(c,node["table_id"])
+                    if not table:raise ValueError("Table not configured")
+                    return self.respond(200,analytics.run(c,table,kind,node))
                 if kind=="data_table":
                     table=get_table(c,node["table_id"])
                     if not table:raise ValueError("Table not configured")
@@ -861,8 +876,8 @@ class Handler(BaseHTTPRequestHandler):
                 latest=c.execute("SELECT published FROM apps WHERE id=?",(ident,)).fetchone()[0]
                 b=self.body()
                 if type(b.get("version")) is not int or b["version"]!=version or latest!=version: return self.respond(409,{"error":"Published version changed; reopen runtime"})
-                if not list(input_fields(schema)) and any(n["type"]=="sap_result" for n in all_nodes(schema)):
-                    return self.respond(400,{"error":"Read-only SAP views cannot submit records"})
+                if not list(input_fields(schema)) and any(n["type"] in ("sap_result","live_metric","bar_chart") for n in all_nodes(schema)):
+                    return self.respond(400,{"error":"Read-only data views cannot submit records"})
                 values=validate_values(schema,b.get("values"))
                 record_id=None
                 binding=schema.get("data_binding")

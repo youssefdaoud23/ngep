@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.1 — 2026-11-28
+Live metrics and grouped bar charts over typed table records, validated aggregate/column configuration, bounded parameterized queries and scoped runtime widgets. No changes to stored records.
+
 ## 0.9.0 — 2026-11-28
 Responsive visual designer: searchable palette, templates, undo/redo, duplication, device preview, theme/density/width, radio/toggle/time/URL and decorative components. Additive optimistic draft revisions, atomic save/publish and stale-write protection. Existing published schema and application data preserved.
 

@@ -416,4 +416,18 @@ class StudioTest(unittest.TestCase):
         self.request(p,{**schema,"expected_revision":2,"theme":{"palette":"invalid"}},csrf,400)
         self.assertEqual(self.request(p)["revision"],2)
 
+    def test_analytics_widgets(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        table=self.request("/api/tables",{"name":"Analytics table","columns":[{"key":"category","label":"Category","type":"text"},{"key":"amount","label":"Amount","type":"number"}]},csrf,201)["id"]
+        for category,amount in [("A",3),("A",4),("B",9)]:self.request("/api/tables/"+table+"/records",{"values":{"category":category,"amount":amount}},csrf,201)
+        route="/api/tables/"+table+"/analytics"
+        self.assertEqual(self.request(route,{"kind":"live_metric","aggregation":"sum","value_column":"amount"},csrf)["value"],16)
+        self.assertEqual(self.request(route,{"kind":"bar_chart","aggregation":"count","group_by":"category"},csrf)["groups"],[{"label":"A","value":2},{"label":"B","value":1}])
+        self.request(route,{"kind":"live_metric","aggregation":"sum","value_column":"category"},csrf,400)
+        schema={"name":"Analytics app","schema_version":2,"pages":[{"id":"p","label":"Dashboard","children":[{"id":"m","type":"live_metric","label":"Total","table_id":table,"aggregation":"sum","value_column":"amount"}]}]}
+        aid=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+aid;self.publish(p,csrf)
+        self.assertEqual(self.request(p+"/widget",{"version":1,"node_id":"m","value_column":"category"},csrf)["value"],16)
+        self.request(p+"/submit",{"version":1,"values":{}},csrf,400)
+
 if __name__=="__main__": unittest.main()

@@ -41,6 +41,9 @@ Optional single issuer, explicit HTTPS endpoints and confidential client, author
 ## Visual designer (0.9)
 Optional schema-v2 theme and page layout enums, per-node width and controlled component types. Rendering uses validated attributes and static CSS, no user code. Editor history is local; duplicates receive new IDs. Additive draft_revision column and BEGIN IMMEDIATE compare-and-swap protect concurrent edits and atomically create publication snapshots. All legacy published schemas remain unchanged.
 
+## Analytics (0.9.1)
+Bounded parameterized SQLite JSON aggregation over typed table records. Metric and grouped chart specifications reference a table and validated columns. Runtime resolves only exact published widgets; direct analytics APIs remain developer/admin only. No arbitrary SQL; 3-second best-effort query limit and top 12 groups.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 

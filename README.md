@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.9.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.9.1 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -31,7 +31,7 @@ ssh -L 8099:127.0.0.1:8099 user@your-server
 
 ## Visual designer (0.9)
 
-The designer supports searchable components, reusable built-in form/dashboard templates, component/page duplication, 60-step local undo/redo, responsive page grids, controlled theme palettes, spacing and runtime widths. Preview desktop, tablet or phone sizes before publishing. Added radio groups, toggles, time and URL fields, callouts, badges, static metric cards and spacers. Metric values are static placeholders, not calculated analytics. Existing schema versions remain readable; new appearance properties are optional. Copying components/pages creates fresh IDs and does not duplicate database mappings.
+The designer supports searchable components, reusable built-in form/dashboard templates, component/page duplication, 60-step local undo/redo, responsive page grids, controlled theme palettes, spacing and runtime widths. Preview desktop, tablet or phone sizes before publishing. Added radio groups, toggles, time and URL fields, callouts, badges, static metric cards and spacers. Static metrics are placeholders. Live metric and bar chart widgets calculate count, sum, average, min/max (metric) or top 12 category groups (chart) over all active records. Choose approved table and columns in Properties. Runtime reads use the exact published widget; no caller-defined SQL or access to unrelated tables. Existing schema versions remain readable; new appearance properties are optional. Copying components/pages creates fresh IDs and does not duplicate database mappings.
 
 Draft saves use optimistic revision checks and save-and-publish is atomic. If two editors modify the same draft, the stale one receives HTTP 409 instead of silently overwriting. API clients updating/publishing existing apps must supply the revision from GET /api/apps/{id} as expected_revision. No arbitrary HTML/CSS or JavaScript is executed.
 
