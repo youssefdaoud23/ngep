@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.1 — 2026-11-28
+Encrypted AI provider manager, API-key replacement, provider test, disable/remove, and separate persistent AES-GCM master key volume. Existing environment providers unchanged. v0.8.0 full CI passed. General integration credential vault, TLS and SSO remain pending.
+
 ## 0.8.0 — 2026-11-28
 Managed local users, administrator/developer/runtime roles, published app assignments, scoped runtime widgets, session revocation and request audit. Additive SQLite migration; original administrator and app data preserved. Credential vault and SSO deferred to later patches.
 

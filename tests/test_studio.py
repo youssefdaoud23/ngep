@@ -36,7 +36,7 @@ class StudioTest(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
         cls.base=f"http://127.0.0.1:{port}"
-        env=dict(os.environ,NGEP_DB=str(Path(cls.tmp.name)/"test.db"),NGEP_ADMIN_USER="admin",NGEP_ADMIN_PASSWORD="test-password-only",PORT=str(port),NGEP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",NGEP_ALLOWED_NETWORKS="192.168.1.0/24",NGEP_SAP_SERVICES_JSON="",NGEP_AI_PROVIDERS_JSON="",NGEP_AI_OLLAMA_ORIGIN=cls.mock_origin,NGEP_AI_OLLAMA_MODEL="fixture-model",NGEP_AI_CLOUD_ORIGIN="",NGEP_AI_CLOUD_MODEL="",NGEP_AI_CLOUD_TOKEN="",NGEP_API_ALLOWED_ORIGINS=cls.mock_origin,NGEP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
+        env=dict(os.environ,NGEP_DB=str(Path(cls.tmp.name)/"test.db"),NGEP_VAULT_KEY_FILE=str(Path(cls.tmp.name)/"key"),NGEP_ADMIN_USER="admin",NGEP_ADMIN_PASSWORD="test-password-only",PORT=str(port),NGEP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",NGEP_ALLOWED_NETWORKS="192.168.1.0/24",NGEP_SAP_SERVICES_JSON="",NGEP_AI_PROVIDERS_JSON="",NGEP_AI_OLLAMA_ORIGIN=cls.mock_origin,NGEP_AI_OLLAMA_MODEL="fixture-model",NGEP_AI_CLOUD_ORIGIN="",NGEP_AI_CLOUD_MODEL="",NGEP_AI_CLOUD_TOKEN="",NGEP_API_ALLOWED_ORIGINS=cls.mock_origin,NGEP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
         cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1]/"studio.py")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.addClassCleanup(cls.stop)
@@ -351,5 +351,29 @@ class StudioTest(unittest.TestCase):
         self.assertTrue(any(x["actor"]=="runtime-test" and x["status"]==403 for x in audit))
         self.assertNotIn("runtime-password-only",json.dumps(audit))
         self.request("/api/admin/users",{"username":"admin","password":"duplicate-password","role":"admin"},csrf,400)
+
+    def test_vault_provider_lifecycle(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        body={"alias":"saved-local","kind":"ollama","origin":self.mock_origin,"model":"fixture-model","label":"Saved local","credential_action":"clear","enabled":True}
+        rev=self.request("/api/admin/providers",body,csrf)["revision"]
+        self.assertEqual(rev,1)
+        self.assertIn("saved-local",[p["id"] for p in self.request("/api/ai/config")])
+        self.request("/api/admin/providers/saved-local/test",{"confirm":True},csrf)
+        self.request("/api/admin/providers",body,csrf,400)
+        cloud={"alias":"saved-cloud","kind":"anthropic","model":"fixture","label":"Cloud","credential_action":"replace","token":"secret-test-key-123"}
+        self.request("/api/admin/providers",cloud,csrf)
+        catalog=self.request("/api/admin/providers")
+        self.assertNotIn("secret-test-key-123",json.dumps(catalog))
+        self.assertTrue(next(p for p in catalog if p["id"]=="saved-cloud")["has_token"])
+        self.request("/api/ai/generate",{"provider":"saved-cloud","prompt":"Create a test form"},csrf,400)
+        self.request("/api/admin/providers",{**cloud,"revision":1,"credential_action":"keep","kind":"compatible","origin":"https://example.com"},csrf,400)
+        self.request("/api/admin/providers",{**cloud,"revision":1,"credential_action":"replace","token":"rotated-test-key-456"},csrf)
+        self.request("/api/admin/providers/saved-cloud/remove",{"confirm":True,"revision":2},csrf)
+        self.request("/api/admin/providers",{**body,"revision":1,"enabled":False},csrf)
+        self.assertNotIn("saved-local",[p["id"] for p in self.request("/api/ai/config")])
+        self.request("/api/admin/providers/saved-local/test",{"confirm":True},csrf,400)
+        self.request("/api/admin/providers/saved-local/remove",{"confirm":True,"revision":2},csrf)
+        self.request("/api/admin/providers",{**body,"alias":"ollama"},csrf,400)
 
 if __name__=="__main__": unittest.main()

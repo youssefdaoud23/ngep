@@ -19,6 +19,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.6–0.6.1: reviewed AI form/table generation, Ollama, Claude, OpenAI, Gemini and compatible models.
 - [x] 0.7: read-only SAP OData V2/V4 metadata and entity discovery, app widgets.
 - [x] 0.7 latest CI: API, JS, Docker and browser regression (run 46140487425).
+- [x] 0.8.0: local RBAC, app assignments, scoped widgets and audit; CI 46143312938 passed all checks.
+- [x] 0.8.1 source: encrypted AI provider vault, UI management and credential replacement; acceptance pending.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 
 ## Planned releases in order
@@ -49,4 +51,4 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 
 ## Current milestone: v0.8
 
-Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. Next patch adds encrypted credential management and provider UI, followed by SSO and stronger audit/revocation tests.
+Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault, SSO, master-key rotation and stronger audit/revocation tests remain.

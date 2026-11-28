@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Install Python dependencies
+        run: python3 -m pip install -r requirements.txt
       - name: API lifecycle tests
         run: python3 -m unittest discover -s tests -v
       - name: JavaScript syntax

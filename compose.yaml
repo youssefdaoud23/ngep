@@ -22,11 +22,13 @@ services:
       NGEP_AI_CLOUD_MODEL: "${NGEP_AI_CLOUD_MODEL:-}"
       NGEP_AI_CLOUD_TOKEN: "${NGEP_AI_CLOUD_TOKEN:-}"
       NGEP_DB: /data/studio.db
+      NGEP_VAULT_KEY_FILE: /vault/master.key
       NGEP_N8N_TARGETS_JSON: "${NGEP_N8N_TARGETS_JSON:-}"
       N8N_WEBHOOK_URL: "${N8N_WEBHOOK_URL:-}"
       N8N_WEBHOOK_TOKEN: "${N8N_WEBHOOK_TOKEN:-}"
     volumes:
       - ngep-data:/data
+      - ngep-vault:/vault
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -38,3 +40,4 @@ services:
       retries: 3
 volumes:
   ngep-data:
+  ngep-vault:

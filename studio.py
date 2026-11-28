@@ -9,8 +9,11 @@ import automation
 import ai_builder
 import sap_connector
 import identity
+import vault
 
 DB = os.getenv("NGEP_DB", "studio.db")
+VAULT_KEY_FILE=os.getenv("NGEP_VAULT_KEY_FILE",DB+".vault-key")
+VAULT=None
 USER = os.getenv("NGEP_ADMIN_USER", "admin")
 PASSWORD = os.getenv("NGEP_ADMIN_PASSWORD", "")
 SECURE = os.getenv("NGEP_SECURE_COOKIE", "false").lower() == "true"
@@ -75,6 +78,7 @@ def db():
         con.close()
 
 def initialize():
+    global VAULT
     with db() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, name TEXT NOT NULL, draft TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0);
@@ -88,6 +92,7 @@ def initialize():
         """)
         automation.initialize(c)
         identity.initialize(c)
+        VAULT=vault.Vault(c,VAULT_KEY_FILE)
 
 def validate_schema(value):
     if not isinstance(value, dict): raise ValueError("Invalid schema")
@@ -440,6 +445,29 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("UPDATE users SET password_hash=?,revision=revision+1 WHERE id=?",(encoded,self.actor["id"]))
                 c.commit()
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if path=="/api/admin/providers":
+            with db() as c:
+                if method=="GET":return self.respond(200,VAULT.catalog(c,AI_PROVIDERS,admin=True))
+                body=self.body();alias=body.get("alias")
+                c.execute("BEGIN IMMEDIATE")
+                revision=VAULT.save(c,AI_PROVIDERS,alias,body)
+                c.commit()
+                return self.respond(200,{"revision":revision})
+        provider_match=re.fullmatch(r"/api/admin/providers/([a-zA-Z0-9_-]{1,64})/(test|remove)",path)
+        if method=="POST" and provider_match:
+            alias,action=provider_match.groups();body=self.body()
+            if body.get("confirm") is not True:raise ValueError("Explicit confirmation required")
+            if action=="remove":
+                with db() as c:
+                    c.execute("BEGIN IMMEDIATE")
+                    VAULT.remove(c,AI_PROVIDERS,alias,body.get("revision"))
+                    c.commit()
+                return self.respond(200,{"ok":True})
+            with db() as c:provider=VAULT.resolve(c,AI_PROVIDERS,alias)
+            if not provider:raise ValueError("Provider missing or disabled")
+            start=time.monotonic()
+            ai_builder.generate(provider,"Create a simple contact form with one required email field.",validate_schema)
+            return self.respond(200,{"ok":True,"elapsed_ms":round((time.monotonic()-start)*1000)})
         if path=="/api/admin/users":
             with db() as c:
                 if method=="GET":return self.respond(200,identity.users(c,USER))
@@ -473,18 +501,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,sap_connector.read(service,body.get("entity"),body.get("top",50)))
             return self.respond(405,{"error":"SAP connector only supports metadata and record reads"})
         if method=="GET" and path=="/api/ai/config":
-            return self.respond(200,ai_builder.public_config(AI_PROVIDERS))
+            with db() as c:return self.respond(200,VAULT.catalog(c,AI_PROVIDERS))
         if method=="POST" and path=="/api/ai/generate":
             body=self.body()
             provider=body.get("provider")
-            if not isinstance(provider,str) or provider not in AI_PROVIDERS: raise ValueError("Select a configured AI provider")
-            if AI_PROVIDERS[provider]["kind"]!="ollama" and body.get("confirm_external") is not True: raise ValueError("Confirm sending the prompt to the external AI provider")
-            schema=ai_builder.generate(AI_PROVIDERS[provider],body.get("prompt"),validate_schema)
+            if not isinstance(provider,str):raise ValueError("Select a configured AI provider")
+            with db() as c:configured=VAULT.resolve(c,AI_PROVIDERS,provider)
+            if not configured:raise ValueError("Select a configured AI provider")
+            if configured["kind"]!="ollama" and body.get("confirm_external") is not True: raise ValueError("Confirm sending the prompt to the external AI provider")
+            schema=ai_builder.generate(configured,body.get("prompt"),validate_schema)
             fields=list(input_fields(schema))
             if not fields: raise ValueError("Generated application has no input components")
             columns=[]
             if len(fields)<=30: columns,_=ai_builder.table_plan(schema,fields)
-            return self.respond(200,{"schema":schema,"columns":columns,"provider":provider,"model":AI_PROVIDERS[provider]["model"]})
+            return self.respond(200,{"schema":schema,"columns":columns,"provider":provider,"model":configured["model"]})
         if method=="POST" and path=="/api/ai/create":
             body=self.body()
             if body.get("confirm") is not True: raise ValueError("Review and confirm the draft before creating")

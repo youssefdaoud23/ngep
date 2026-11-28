@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.8.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.8.1 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -113,6 +113,12 @@ All active environment keys, session cookie, drag/drop identifiers, image and vo
 
 For an old running container, including when the checkout or its .env was deleted, clone the new repository in a new directory and run `python3 scripts/migrate_legacy.py`. The script identifies the legacy container using Compose labels, recovers the server settings from container metadata without printing secrets, copies the original database volume to the new Compose volume, and leaves the old container stopped and the original volume intact. It refuses to overwrite an existing .env or target volume. Run `docker compose up -d --build` after migration. Verify the health endpoint and existing applications before removing the old container/volume. If the old container is already absent, recover the original .env from backup or create a new one; do not delete the old volume. For fresh installations without data, use the normal Start instructions. Old users will need to sign in again.
 
+### AI Provider Manager (0.8.1)
+
+Administrators can open Administration → AI Providers to add, edit, enable, disable, remove and test named providers. Choose the provider type, model, endpoint if needed, and API key action. Existing credentials are never displayed or returned. Saved settings take effect immediately; no Compose restart is needed. Tests send a fixed synthetic generation prompt after confirmation and may incur API charges. Environment-configured providers remain read-only; migrate manually to a new alias before removing their environment settings. Changing an endpoint with a retained API key is prohibited.
+
+Managed provider records are encrypted with AES-256-GCM using the pinned cryptography dependency. The automatically created 0600 master key is kept in the separate named volume ngep-vault at /vault/master.key. The database binds ciphertext to alias/revision/enabled state. Missing or wrong key fails startup instead of silently losing credentials. Back up BOTH the data and vault volumes separately and protect both; restoring only the database cannot recover managed keys. Do not delete the vault volume. Credential replacement is supported; master-key rotation, external KMS, and encrypted credentials for SAP/n8n/REST are future work. Host/root or a running process with access to both volumes can decrypt the data. Existing HTTP LAN deployment does not encrypt keys in transit; use trusted access or SSH tunneling until TLS support.
+
 ## Identity and administration (0.8)
 
 The original environment-configured administrator remains the protected recovery account. Open Administration to add managed users with local passwords (12–256 characters), manage role and enabled state, assign published apps, or reset passwords. Managed passwords are salted PBKDF2-SHA256 hashes (600,000 iterations). Changes revoke existing sessions on the next request; managed users may change their own password. The recovery account cannot be altered through the UI. No self-demotion or deletion.
@@ -122,7 +128,7 @@ Roles:
 - Developer: trusted workspace-wide design, publishing, records, API, SAP, AI and automation access; no user administration/audit.
 - Runtime user: assigned published apps only, submission and scoped data-widget requests. No access to raw database, integrations, draft endpoints or submission history.
 
-Assignments include future published versions and all rows/fields actually exposed by app widgets; review app contents and automation effects before granting access. No record/field-level permissions, per-developer project isolation or tenants yet. Sessions remain in memory, eight hours maximum. In-flight requests may finish after account revocation. Audit records request outcome, authenticated actor, role, time and peer; never bodies or headers. It is local, append-only through the application but not tamper-proof, and audit writes are best-effort after requests, not transactional proof of every action. Back up and monitor growth. Keep the platform on a trusted LAN; TLS/SSO, credential vault, rate-limit hardening and independent security review are still needed.
+Assignments include future published versions and all rows/fields actually exposed by app widgets; review app contents and automation effects before granting access. No record/field-level permissions, per-developer project isolation or tenants yet. Sessions remain in memory, eight hours maximum. In-flight requests may finish after account revocation. Audit records request outcome, authenticated actor, role, time and peer; never bodies or headers. It is local, append-only through the application but not tamper-proof, and audit writes are best-effort after requests, not transactional proof of every action. Back up and monitor growth. Keep the platform on a trusted LAN; TLS/SSO, general integration credential vault, rate-limit hardening and independent security review are still needed.
 
 ## Update and backup
 
@@ -143,6 +149,7 @@ Protect backups as sensitive data. Restore only while stopped, using a validated
 ## Tests
 
 ```sh
+python3 -m pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
 ```
 
