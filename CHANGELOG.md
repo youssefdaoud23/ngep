@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.1 — 2026-11-28
+Runtime action buttons and bounded typed field-to-GET-query bindings, explicit immutable operation query allowlists, encoding and fixed-query protection. Existing operations remain compatible.
+
 ## 0.10.0 — 2026-11-28
 Declarative business-rule editor, conditional visibility/required fields, server-authoritative rejection and conditional workflow delivery. Hidden data cleared server-side; no arbitrary scripts or external actions.
 

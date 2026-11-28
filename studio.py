@@ -37,7 +37,7 @@ SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
 LEGACY_TYPES = {"text", "textarea", "number", "checkbox", "heading"}
 INPUT_TYPES = {"text", "textarea", "number", "checkbox", "email", "date", "select", "radio", "switch", "time", "url"}
-STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result", "sap_result", "callout", "badge", "metric", "spacer", "live_metric", "bar_chart"}
+STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result", "sap_result", "callout", "badge", "metric", "spacer", "live_metric", "bar_chart", "action_button"}
 CONTAINER_TYPES = {"section", "columns"}
 TYPES = INPUT_TYPES | STATIC_TYPES | CONTAINER_TYPES
 MAX_NODES = 100
@@ -155,6 +155,9 @@ def validate_schema(value):
             path=f.get("data_path","")
             if not isinstance(path,str) or len(path)>200 or (path and not re.fullmatch(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*",path)): raise ValueError("Invalid JSON data path")
             clean["data_path"]=path
+            bindings=f.get("parameter_bindings",{})
+            if not isinstance(bindings,dict) or len(bindings)>12 or any(not api_designer.QUERY_KEY.fullmatch(k) or not isinstance(v,str) for k,v in bindings.items()):raise ValueError("Invalid API parameter bindings")
+            if bindings:clean["parameter_bindings"]=bindings
         if kind in ("data_table","live_metric","bar_chart"):
             table_id=f.get("table_id","")
             if not isinstance(table_id,str) or (table_id and not re.fullmatch(r"[a-f0-9]{24}",table_id)): raise ValueError("Invalid table ID")
@@ -169,6 +172,12 @@ def validate_schema(value):
         if kind=="metric":
             clean["value"]=text(f.get("value","0"),100,"metric value",True)
             clean["content"]=text(f.get("content",""),300,"metric description",True)
+        if kind=="action_button":
+            action=f.get("action","next")
+            if action not in ("next","back","page","reset","submit","refresh"):raise ValueError("Invalid button action")
+            target=f.get("target_page","")
+            if not isinstance(target,str) or len(target)>64:raise ValueError("Invalid target page")
+            clean.update(action=action,target_page=target)
         if kind=="spacer":
             size=f.get("size","medium")
             if size not in ("small","medium","large"):raise ValueError("Invalid spacer size")
@@ -221,7 +230,13 @@ def validate_schema(value):
         if any(k not in fields or not isinstance(v,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}",v) for k,v in mapping.items()) or len(set(mapping.values()))!=len(mapping):
             raise ValueError("Invalid or duplicate field mapping")
         result["data_binding"]={"table_id":table_id,"mapping":mapping}
-    if "rules" in value:result["rules"]=business_rules.validate(value["rules"],{f["id"]:f for f in input_fields(result)})
+    fields={f["id"]:f for f in input_fields(result)}
+    if "rules" in value:result["rules"]=business_rules.validate(value["rules"],fields)
+    hidden={r["target"] for r in result.get("rules",[]) if r["effect"] in ("show_when","hide_when")}
+    page_ids={p["id"] for p in clean}
+    for n in all_nodes(result):
+        if n["type"]=="api_result" and any(v not in fields or v in hidden for v in n.get("parameter_bindings",{}).values()):raise ValueError("API parameters must bind to existing always-visible input fields")
+        if n["type"]=="action_button" and n["action"]=="page" and n["target_page"] and n["target_page"] not in page_ids:raise ValueError("Action target page not found")
     return result
 
 def input_fields(schema):
@@ -394,6 +409,7 @@ def check_bindings(c,schema,publishing=False):
     if publishing and schema.get("workflow") and schema.get("workflow_target","default")!="default" and schema["workflow_target"] not in WORKFLOW_TARGETS:
         raise ValueError("Workflow target is not configured")
     for node in all_nodes(schema):
+        if node["type"]=="action_button" and publishing and node["action"]=="page" and not node["target_page"]:raise ValueError("Choose a target page for each navigation button")
         if node["type"]=="sap_result" and publishing:
             service=sap_service(c,node["service"])
             if not service or not node["entity"] or (service["entities"] is not None and node["entity"] not in service["entities"]):raise ValueError("Configure an approved SAP service and entity set")
@@ -402,6 +418,7 @@ def check_bindings(c,schema,publishing=False):
             if not ident and not publishing: continue
             operation=get_operation(c,ident)
             if not operation or operation["method"]!="GET": raise ValueError("Select a GET operation for each API result")
+            if set(node.get("parameter_bindings",{}))-set(operation.get("query_parameters",[])):raise ValueError("API parameter is not approved by the operation")
             if publishing: api_designer.validate_operation(operation,API_ORIGINS,rest_tokens(c))
         if node["type"] in ("data_table","live_metric","bar_chart"):
             ident=node.get("table_id","")
@@ -741,7 +758,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=self.body()
                 if operation["method"]!="GET" and body.get("confirm") is not True: return self.respond(400,{"error":"Explicit confirmation required for non-GET operations"})
                 with db() as c:tokens=rest_tokens(c)
-                return self.respond(200,api_designer.execute(operation,body.get("body"),API_ORIGINS,tokens))
+                return self.respond(200,api_designer.execute(operation,body.get("body"),API_ORIGINS,tokens,query=body.get("query")))
             return self.respond(405,{"error":"Method not supported"})
         if path=="/api/tables":
             with db() as c:
@@ -872,7 +889,11 @@ class Handler(BaseHTTPRequestHandler):
                 if kind=="api_result":
                     op=get_operation(c,node["operation_id"])
                     if not op or op["method"]!="GET":raise ValueError("Read-only operation required")
-                    r=api_designer.execute(op,None,API_ORIGINS,rest_tokens(c))
+                    bindings=node.get("parameter_bindings",{});raw=body.get("parameters",{})
+                    if not isinstance(raw,dict) or set(raw)-set(bindings.values()):raise ValueError("Unexpected widget parameters")
+                    fields={f["id"]:f for f in input_fields(schema)}
+                    query={key:validate_field(fields[field],raw.get(field,default_value(fields[field]["type"]))) for key,field in bindings.items()}
+                    r=api_designer.execute(op,None,API_ORIGINS,rest_tokens(c),query=query)
                     if not r["ok"]:raise ValueError("API returned HTTP "+str(r["status"]))
                     data=r["data"]
                     for key in node.get("data_path","").split(".") if node.get("data_path") else []:

@@ -5,6 +5,9 @@ import threading
 
 class MockAPI(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith('/echo?'):
+            from urllib.parse import parse_qs,urlsplit
+            data=json.dumps(parse_qs(urlsplit(self.path).query)).encode();self.send_response(200);self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data);return
         if self.path=='/redirect':
             self.send_response(302); self.send_header('Location','http://169.254.169.254/'); self.end_headers(); return
         data=json.dumps({'value':[{'name':'Sample'}]}).encode(); self.send_response(200); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data)
@@ -445,5 +448,18 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(submit({"kind":"Simple","qty":-1},400)["error"],"Quantity must be positive")
         self.assertEqual(submit({"kind":"Other","details":"Reason","qty":10,"approved":True})["delivery"],"queued")
         self.request("/api/apps",{**schema,"rules":rules+[{"effect":"hide_when","target":"kind","when":{"field":"qty","op":"gt","value":1}}]},csrf,400)
+
+    def test_scoped_query_binding(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        op={"name":"Search fixture","origin":self.mock_origin,"method":"GET","path":"/echo?fixed=yes","query_parameters":["q"]}
+        oid=self.request("/api/connections",op,csrf,201)["id"]
+        self.request("/api/connections",{**op,"name":"Invalid query","query_parameters":["fixed"]},csrf,400)
+        self.request("/api/connections/"+oid+"/run",{"query":{"fixed":"no"}},csrf,400)
+        schema={"name":"Query form","schema_version":2,"pages":[{"id":"p","label":"Search","children":[{"id":"query","type":"text","label":"Query"},{"id":"result","type":"api_result","label":"Result","operation_id":oid,"parameter_bindings":{"q":"query"}},{"id":"btn","type":"action_button","label":"Reset","action":"reset"}]}]}
+        aid=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+aid;self.publish(p,csrf)
+        data=self.request(p+"/widget",{"version":1,"node_id":"result","parameters":{"query":"a&fixed=no"}},csrf)["data"]
+        self.assertEqual(data,{"fixed":["yes"],"q":["a&fixed=no"]})
+        self.request(p+"/widget",{"version":1,"node_id":"result","parameters":{"other":"secret"}},csrf,400)
 
 if __name__=="__main__": unittest.main()

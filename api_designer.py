@@ -1,9 +1,10 @@
 """Operator-allowlisted, direct REST transport. No client-controlled headers or redirects."""
 import http.client, ipaddress, json, os, re, socket, ssl, time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,parse_qsl,urlencode
 
 METHODS={"GET","POST","PUT","PATCH","DELETE"}
 MAX_RESPONSE=262144
+QUERY_KEY=re.compile(r"[A-Za-z_$][A-Za-z0-9_.$-]{0,63}")
 
 def origin(raw):
     if not isinstance(raw,str) or not raw or len(raw)>300 or any(ord(ch)<33 or ord(ch)>126 for ch in raw):
@@ -36,7 +37,30 @@ def validate_operation(body,origins,tokens):
     if not isinstance(token,str) or (token and token not in tokens): raise ValueError("Unknown token alias")
     if token and not dest.startswith("https://"): raise ValueError("Bearer tokens require HTTPS")
     if token and isinstance(tokens[token],dict) and tokens[token]["origin"]!=dest:raise ValueError("Credential is not approved for this origin")
-    return {"name":name.strip(),"origin":dest,"method":method,"path":path,"token_alias":token}
+    keys=body.get("query_parameters",[])
+    if not isinstance(keys,list) or len(keys)>12 or any(not isinstance(k,str) or not QUERY_KEY.fullmatch(k) for k in keys) or len(set(keys))!=len(keys):raise ValueError("Invalid allowed query parameters")
+    if keys and method!="GET":raise ValueError("Dynamic query parameters require GET")
+    fixed={k for k,v in parse_qsl(urlsplit(path).query,keep_blank_values=True,max_num_fields=100)}
+    if fixed.intersection(keys):raise ValueError("Dynamic parameters cannot replace fixed query parameters")
+    result={"name":name.strip(),"origin":dest,"method":method,"path":path,"token_alias":token}
+    if keys:result["query_parameters"]=keys
+    return result
+
+def query_path(op,query):
+    if query is None:return op["path"]
+    if op["method"]!="GET" or not isinstance(query,dict) or set(query)-set(op.get("query_parameters",[])):raise ValueError("Query parameters are not approved for this operation")
+    values={}
+    for key,value in query.items():
+        if type(value) is bool:values[key]="true" if value else "false"
+        elif type(value) in (str,int,float) and len(str(value))<=500 and not isinstance(value,float) or type(value) is float and -1e15<=value<=1e15:
+            if type(value) in (int,float) and not -1e15<=value<=1e15:raise ValueError("Invalid numeric query value")
+            if isinstance(value,str) and len(value)>500:raise ValueError("Query value too long")
+            if value!="":values[key]=str(value)
+        else:raise ValueError("Invalid query parameter value")
+    if not values:return op["path"]
+    path=op["path"]+("&" if "?" in op["path"] else "?")+urlencode(values)
+    if len(path)>2048:raise ValueError("Resolved query exceeds URL size limit")
+    return path
 
 def safe_address(value):
     a=ipaddress.IPv4Address(value)
@@ -44,9 +68,10 @@ def safe_address(value):
     # multicast, unspecified, carrier-grade NAT or other reserved ranges.
     return not (a.is_multicast or a.is_unspecified or a.is_link_local or a.is_reserved) and (a.is_global or a.is_loopback or any(a in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
 
-def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False,max_response=MAX_RESPONSE,form=False):
+def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False,max_response=MAX_RESPONSE,form=False,query=None):
     op=validate_operation(op,origins,tokens)
     method=op["method"]
+    request_path=query_path(op,query)
     if method=="GET" and body is not None: raise ValueError("GET does not accept a body")
     if body is not None and not isinstance(body,(dict,list)): raise ValueError("JSON request body must be an object or array")
     if form and (not isinstance(body,dict) or any(not isinstance(k,str) or not isinstance(v,str) for k,v in body.items())):raise ValueError("Invalid form body")
@@ -76,7 +101,7 @@ def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,x
             headers["Authorization"]="Bearer "+(token["token"] if isinstance(token,dict) else token)
         if internal_headers: headers.update(internal_headers)
         if xml: headers["Accept"]="application/xml,text/xml"
-        connection.request(method,op["path"],body=payload,headers=headers)
+        connection.request(method,request_path,body=payload,headers=headers)
         response=connection.getresponse()
         # Never follow redirects or expose upstream headers.
         chunks=[]; size=0
