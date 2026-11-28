@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, http.cookiejar, socket
+import json, os, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, http.cookiejar, socket, http.client
 from pathlib import Path
 
 class StudioTest(unittest.TestCase):
@@ -8,7 +8,7 @@ class StudioTest(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
         cls.base=f"http://127.0.0.1:{port}"
-        env=dict(os.environ,DXP_DB=str(Path(cls.tmp.name)/"test.db"),DXP_ADMIN_USER="admin",DXP_ADMIN_PASSWORD="test-password-only",PORT=str(port),DXP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="")
+        env=dict(os.environ,DXP_DB=str(Path(cls.tmp.name)/"test.db"),DXP_ADMIN_USER="admin",DXP_ADMIN_PASSWORD="test-password-only",PORT=str(port),DXP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",DXP_ALLOWED_NETWORKS="192.168.1.0/24")
         cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1]/"studio.py")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.addClassCleanup(cls.stop)
@@ -31,6 +31,38 @@ class StudioTest(unittest.TestCase):
         with res:
             self.assertEqual(res.code,expected)
             return json.load(res)
+    def test_network_policy(self):
+        from studio import parse_allowed_networks, allowed_peer, DEFAULT_NETWORKS
+        defaults=parse_allowed_networks(DEFAULT_NETWORKS)
+        for address in ("127.0.0.1","10.1.2.3","172.16.0.1","172.31.255.254","192.168.1.2"):
+            self.assertTrue(allowed_peer(address,defaults),address)
+        for address in ("8.8.8.8","100.64.0.1","172.32.0.1","169.254.1.2","::1","127.0.0.2"):
+            self.assertFalse(allowed_peer(address,defaults),address)
+        narrow=parse_allowed_networks("192.168.1.0/24")
+        self.assertTrue(allowed_peer("192.168.1.4",narrow))
+        self.assertFalse(allowed_peer("192.168.2.4",narrow))
+        for bad in ("0.0.0.0/0","8.8.8.8/32","192.168.1.5/24","192.168.1.0/24,","::/0",""):
+            with self.assertRaises(ValueError): parse_allowed_networks(bad)
+
+    def test_http_network_boundary(self):
+        port=int(self.base.rsplit(":",1)[1])
+        for method,path,headers in (("GET","/health",{}),("GET","/",{"X-Forwarded-For":"192.168.1.4"}),("POST","/api/login",{"X-Real-IP":"127.0.0.1"})):
+            conn=http.client.HTTPConnection("127.0.0.1",port,timeout=5,source_address=("127.0.0.2",0))
+            try:
+                conn.request(method,path,headers=headers)
+                response=conn.getresponse()
+                self.assertEqual(response.status,403)
+                response.read()
+            finally: conn.close()
+        for header in ("Forwarded","X-Forwarded-For","X-Real-IP","CF-Connecting-IP","True-Client-IP"):
+            conn=http.client.HTTPConnection("127.0.0.1",port,timeout=5)
+            try:
+                conn.request("GET","/health",headers={header:"192.168.1.2"})
+                response=conn.getresponse()
+                self.assertEqual(response.status,403)
+                response.read()
+            finally: conn.close()
+
     def test_complete_lifecycle(self):
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.request("/api/apps",expected=401)

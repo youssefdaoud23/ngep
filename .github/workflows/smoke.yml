@@ -18,7 +18,8 @@ jobs:
       - name: Docker build and health
         env:
           DXP_ADMIN_PASSWORD: temporary-ci-password-only
+          DXP_BIND: 127.0.0.1
         run: |
           docker compose up -d --build --wait
-          curl --fail http://127.0.0.1:8088/health
+          curl --fail http://127.0.0.1:8099/health
           docker compose down -v

@@ -1,4 +1,4 @@
-import os, json, sqlite3, secrets, time, hmac, threading, re
+import os, json, sqlite3, secrets, time, hmac, threading, re, ipaddress
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -15,6 +15,34 @@ WEB = Path(__file__).parent / "web"
 SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
 TYPES = {"text", "textarea", "number", "checkbox", "heading"}
+
+PRIVATE_RANGES = tuple(ipaddress.IPv4Network(s) for s in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
+DEFAULT_NETWORKS = ",".join(str(n) for n in PRIVATE_RANGES)
+PROXY_HEADERS = ("Forwarded","X-Forwarded-For","X-Real-IP","CF-Connecting-IP","True-Client-IP")
+
+def parse_allowed_networks(raw):
+    networks = [ipaddress.IPv4Network("127.0.0.1/32")]
+    for entry in raw.split(","):
+        entry = entry.strip()
+        if not entry: raise ValueError("DXP_ALLOWED_NETWORKS requires comma-separated private IPv4 CIDRs")
+        network = ipaddress.IPv4Network(entry, strict=True)
+        if not any(network.subnet_of(private) for private in PRIVATE_RANGES) and network != networks[0]:
+            raise ValueError("DXP_ALLOWED_NETWORKS accepts only RFC1918 subnets or 127.0.0.1/32")
+        networks.append(network)
+    return tuple(networks)
+
+def allowed_peer(peer, networks):
+    try:
+        address = ipaddress.IPv4Address(peer)
+    except ValueError:
+        return False
+    return any(address in network for network in networks)
+
+try:
+    ALLOWED_NETWORKS = parse_allowed_networks(os.getenv("DXP_ALLOWED_NETWORKS", DEFAULT_NETWORKS))
+except ValueError as exc:
+    raise SystemExit("Invalid DXP_ALLOWED_NETWORKS: "+str(exc))
+
 
 @contextmanager
 def db():
@@ -127,6 +155,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.dispatch("POST")
 
     def dispatch(self,method):
+        if not allowed_peer(self.client_address[0], ALLOWED_NETWORKS) or any(h in self.headers for h in PROXY_HEADERS):
+            self.close_connection = True
+            return self.respond(403,{"error":"Direct access from an allowed private network is required"})
         try: self.route(method,urlsplit(self.path).path)
         except (ValueError,TypeError,OverflowError) as exc: self.respond(400,{"error":str(exc)})
         except Exception:

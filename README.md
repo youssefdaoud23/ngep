@@ -15,12 +15,17 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Set DXP_ADMIN_PASSWORD to a unique password of at least 12 characters. Do not commit .env. Default binding is 127.0.0.1:8088. From another computer, use SSH forwarding:
+Set DXP_ADMIN_PASSWORD to a unique password of at least 12 characters. Do not commit .env. Default binding is 0.0.0.0:8099 (all IPv4 interfaces). On another device on the same LAN, open http://SERVER-LAN-IP:8099 and sign in as admin (or the configured username). Find the server IP with `hostname -I` on Linux. If the port is occupied, change DXP_PORT in .env.
+
+### LAN-only access
+
+The server rejects public source IPv4 addresses before login, and rejects common proxy/forwarding headers. By default it accepts direct connections from RFC1918 private ranges (10/8, 172.16/12, 192.168/16) and 127.0.0.1. This includes other private networks, not just your Wi-Fi. For stricter access set DXP_ALLOWED_NETWORKS to your actual LAN CIDR, e.g. `192.168.1.0/24` (example only); loopback is always allowed for health checks. To find the real subnet on Linux, run `ip -4 route show scope link`. Apply changes with `docker compose up -d`. Invalid or public CIDRs fail startup. Existing .env files without the new setting get the private-range defaults automatically.
+
+**Binding to 0.0.0.0 is not a firewall.** Do not forward this port on your router, enable UPnP mappings for it, publish it through Cloudflare Tunnel, or put it behind a public reverse proxy. A NAT or proxy that replaces the client source with a private IP can bypass source-IP restrictions, especially if it strips forwarding headers. Use your router/firewall and preferably bind DXP_BIND to your server's specific LAN IP if possible. For a Linux Docker host exposed to other networks, restrict the published port to the actual LAN subnet at the Docker-aware firewall (e.g. DOCKER-USER with the iptables backend); ordinary UFW INPUT rules alone may not protect published Docker ports. Do not expose this prototype publicly. HTTP transmits credentials without encryption; use only a trusted LAN, or bind to 127.0.0.1 and use SSH forwarding instead:
+
 ```sh
-ssh -L 8088:127.0.0.1:8088 user@your-server
+ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
-Open http://localhost:8088 and log in as admin (or the configured username).
-For a LAN-only test, set DXP_BIND to the server's private IP; HTTP exposes credentials on the network, so use a trusted private network or a TLS proxy. Do not expose this prototype to the public internet.
 
 ## First application
 
