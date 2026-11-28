@@ -9,3 +9,7 @@ node_modules/
 
 *.vault-key
 *.vault-key.*
+
+*.instance-lock
+*.vault-key.next
+/tls/

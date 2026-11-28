@@ -26,6 +26,36 @@ class VaultTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):v.resolve(c,{},"claude")
             c.close()
 
+    def test_offline_master_key_rotation_and_recovery(self):
+        from vault import instance_lock,key_check,write_key
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Path(tmp)/"db";key=Path(tmp)/"key"
+            lock=instance_lock(db)
+            try:
+                with self.assertRaises(RuntimeError):instance_lock(db)
+                c=sqlite3.connect(db);c.row_factory=sqlite3.Row
+                v=Vault(c,key);v.save(c,{},"test",{"kind":"anthropic","model":"fixture","token":"private-key","credential_action":"replace"})
+                v.integration_save(c,"rest","rest_bearer","https://example.com",{"token":"second-secret"});c.commit()
+                old=key.read_bytes()
+                v.rotate(c)
+                self.assertNotEqual(key.read_bytes(),old)
+                self.assertEqual(Vault(c,key).resolve(c,{},"test")["token"],"private-key")
+                self.assertEqual(Vault(c,key).integration_get(c,"rest","rest_bearer","https://example.com")["token"],"second-secret")
+                # Simulate a crash after SQLite commit and before key promotion.
+                with patch("vault.os.replace",side_effect=OSError("simulated crash")):
+                    with self.assertRaises(OSError):v.rotate(c)
+                self.assertTrue(key.with_name("key.next").exists())
+                recovered=Vault(c,key)
+                self.assertFalse(key.with_name("key.next").exists())
+                self.assertEqual(recovered.resolve(c,{},"test")["token"],"private-key")
+                # An uncommitted staged key is discarded when the old key matches.
+                write_key(key.with_name("key.next"),AESGCM.generate_key(bit_length=256))
+                Vault(c,key)
+                self.assertFalse(key.with_name("key.next").exists())
+                c.close()
+            finally:os.close(lock)
     def test_integration_binding(self):
         import api_designer
         with tempfile.TemporaryDirectory() as tmp:

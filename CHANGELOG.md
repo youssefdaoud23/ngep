@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.3 — 2026-11-28
+Optional direct TLS, bounded HTTP request threads/timeouts, secret-safe access logs and exclusive offline vault master-key rotation with crash recovery. Existing HTTP deployment remains the default. User-supplied trusted certificate is required for HTTPS.
+
 ## 0.8.2 — 2026-11-28
 Encrypted integration credentials for REST, SAP and n8n; immutable destination binding, rotation and disable, admin UI and scoped REST token validation. Existing environment catalogs remain compatible; external integrations stay operator-approved.
 

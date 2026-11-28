@@ -1,9 +1,26 @@
 """Encrypted AI provider catalog. Server-side master key, authenticated ciphertext."""
-import hashlib,json,os,re,stat
+import hashlib,json,os,re,stat,sqlite3,sys,fcntl
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 import ai_builder
+
+def key_check(key):return hashlib.sha256(b"NGEP-vault-key-v1:"+key).hexdigest()
+def sync_dir(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+def write_key(path,key):
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"wb") as handle:handle.write(key);handle.flush();os.fsync(handle.fileno())
+    sync_dir(path.parent)
+def instance_lock(db_path):
+    path=str(db_path)+".instance-lock"
+    fd=os.open(path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd);raise RuntimeError("NGEP instance is running; stop it before offline maintenance") from None
+    return fd
 
 class Vault:
     def __init__(self,c,path):
@@ -14,23 +31,34 @@ class Vault:
         """)
         marker=c.execute("SELECT key_check FROM vault_meta WHERE id=1").fetchone()
         path=Path(path)
-        try:
-            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
-        except FileNotFoundError:
-            if marker or c.execute("SELECT 1 FROM vault_providers LIMIT 1").fetchone() or c.execute("SELECT 1 FROM vault_integrations LIMIT 1").fetchone():raise RuntimeError("Vault key missing; restore the original key volume")
-            path.parent.mkdir(parents=True,exist_ok=True)
-            key=AESGCM.generate_key(bit_length=256)
-            fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
-            with os.fdopen(fd,"wb") as handle:handle.write(key);handle.flush();os.fsync(handle.fileno())
-            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
-        with os.fdopen(fd,"rb") as handle:
-            info=os.fstat(handle.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_mode&0o077:raise RuntimeError("Vault key must be a private regular file (0600)")
-            key=handle.read(33)
-        if len(key)!=32:raise RuntimeError("Invalid vault key file")
-        check=hashlib.sha256(b"NGEP-vault-key-v1:"+key).hexdigest()
-        if marker and marker[0]!=check:raise RuntimeError("Vault key mismatch; restore original key")
-        if not marker:c.execute("INSERT INTO vault_meta VALUES(1,?)",(check,))
+        staged=path.with_name(path.name+".next")
+        def read_key(p):
+            try:fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW)
+            except FileNotFoundError:return None
+            with os.fdopen(fd,"rb") as handle:
+                info=os.fstat(handle.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_mode&0o077:raise RuntimeError("Vault key must be a private regular file (0600)")
+                key=handle.read(33)
+            if len(key)!=32:raise RuntimeError("Invalid vault key file")
+            return key
+        current=read_key(path)
+        pending=read_key(staged)
+        if marker:
+            if current is not None and key_check(current)==marker[0]:
+                key=current
+                if pending is not None:staged.unlink();sync_dir(path.parent)
+            elif pending is not None and key_check(pending)==marker[0]:
+                os.replace(staged,path);sync_dir(path.parent);key=pending
+            else:raise RuntimeError("Vault key missing or mismatched; restore original key volume")
+        else:
+            if pending is not None or c.execute("SELECT 1 FROM vault_providers LIMIT 1").fetchone() or c.execute("SELECT 1 FROM vault_integrations LIMIT 1").fetchone():raise RuntimeError("Vault metadata missing; manual recovery required")
+            key=current
+            if key is None:
+                path.parent.mkdir(parents=True,exist_ok=True)
+                key=AESGCM.generate_key(bit_length=256)
+                write_key(path,key)
+            c.execute("INSERT INTO vault_meta VALUES(1,?)",(key_check(key),))
+        self.path=path
         self.cipher=AESGCM(key)
     def aad(self,alias,revision,enabled):
         return ("ngep:provider:v1:"+alias+":"+str(revision)+":"+str(int(enabled))).encode()
@@ -125,3 +153,39 @@ class Vault:
         for row in c.execute("SELECT * FROM vault_integrations WHERE kind='rest_bearer' AND enabled=1"):
             if row["alias"] not in result:result[row["alias"]]={"token":self.integration_decrypt(row)["token"],"origin":row["binding"]}
         return result
+
+    def rotate(self,c):
+        """Requires exclusive instance_lock and an offline database connection."""
+        new_key=AESGCM.generate_key(bit_length=256)
+        next_path=self.path.with_name(self.path.name+".next")
+        write_key(next_path,new_key)
+        new=AESGCM(new_key)
+        try:
+            c.execute("BEGIN IMMEDIATE")
+            for table in ("vault_providers","vault_integrations"):
+                for row in c.execute("SELECT * FROM "+table).fetchall():
+                    if table=="vault_providers":aad=self.aad(row["alias"],row["revision"],row["enabled"])
+                    else:aad=self.integration_aad(row["alias"],row["kind"],row["binding"],row["revision"],row["enabled"])
+                    plaintext=self.cipher.decrypt(row["nonce"],row["ciphertext"],aad)
+                    nonce=os.urandom(12)
+                    c.execute("UPDATE "+table+" SET nonce=?,ciphertext=? WHERE alias=?",(nonce,new.encrypt(nonce,plaintext,aad),row["alias"]))
+            c.execute("UPDATE vault_meta SET key_check=? WHERE id=1",(key_check(new_key),))
+            c.commit()
+        except Exception:
+            c.rollback()
+            # Leave the staged key: startup checks the committed DB fingerprint.
+            raise
+        os.replace(next_path,self.path);sync_dir(self.path.parent)
+        self.cipher=new
+
+if __name__=="__main__":
+    if sys.argv[1:]!=["rotate","--confirm"]:raise SystemExit("Usage: python vault.py rotate --confirm (stop NGEP and back up both volumes first)")
+    db=os.getenv("NGEP_DB","studio.db")
+    if not Path(db).is_file():raise SystemExit("Database missing; refusing to create it")
+    lock=instance_lock(db)
+    try:
+        c=sqlite3.connect(db);c.row_factory=sqlite3.Row
+        v=Vault(c,os.getenv("NGEP_VAULT_KEY_FILE",db+".vault-key"));c.commit()
+        v.rotate(c);c.close()
+        print("Vault master key rotated. Back up the matching database and key again.")
+    finally:os.close(lock)

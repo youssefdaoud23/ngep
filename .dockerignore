@@ -4,3 +4,7 @@
 *.bak
 __pycache__
 node_modules/
+
+*.vault-key*
+*.instance-lock
+/tls/

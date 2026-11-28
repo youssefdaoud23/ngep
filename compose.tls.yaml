@@ -1,0 +1,14 @@
+# Optional direct TLS. Supply a valid certificate/key pair readable by UID 10001.
+services:
+  studio:
+    environment:
+      NGEP_TLS_CERT_FILE: /tls/cert.pem
+      NGEP_TLS_KEY_FILE: /tls/key.pem
+      NGEP_SECURE_COOKIE: "true"
+    volumes:
+      - type: bind
+        source: ${NGEP_TLS_DIR:?Set NGEP_TLS_DIR to the certificate directory}
+        target: /tls
+        read_only: true
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request,ssl; urllib.request.urlopen('https://127.0.0.1:8080/health',context=ssl._create_unverified_context(),timeout=3)"]

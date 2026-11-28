@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.8.2 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.8.3 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -117,11 +117,25 @@ For an old running container, including when the checkout or its .env was delete
 
 Administrators can open Administration → AI Providers to add, edit, enable, disable, remove and test named providers. Choose the provider type, model, endpoint if needed, and API key action. Existing credentials are never displayed or returned. Saved settings take effect immediately; no Compose restart is needed. Tests send a fixed synthetic generation prompt after confirmation and may incur API charges. Environment-configured providers remain read-only; migrate manually to a new alias before removing their environment settings. Changing an endpoint with a retained API key is prohibited.
 
-Managed provider records are encrypted with AES-256-GCM using the pinned cryptography dependency. The automatically created 0600 master key is kept in the separate named volume ngep-vault at /vault/master.key. The database binds ciphertext to alias/revision/enabled state. Missing or wrong key fails startup instead of silently losing credentials. Back up BOTH the data and vault volumes separately and protect both; restoring only the database cannot recover managed keys. Do not delete the vault volume. Credential replacement is supported; master-key rotation and external KMS remain future work. Host/root or a running process with access to both volumes can decrypt the data. Existing HTTP LAN deployment does not encrypt keys in transit; use trusted access or SSH tunneling until TLS support.
+Managed provider records are encrypted with AES-256-GCM using the pinned cryptography dependency. The automatically created 0600 master key is kept in the separate named volume ngep-vault at /vault/master.key. The database binds ciphertext to alias/revision/enabled state. Missing or wrong key fails startup instead of silently losing credentials. Back up BOTH the data and vault volumes separately and protect both; restoring only the database cannot recover managed keys. Do not delete the vault volume. Credential replacement is supported; offline master-key rotation is supported; external KMS remains future work. Host/root or a running process with access to both volumes can decrypt the data. Existing HTTP LAN deployment does not encrypt keys in transit; use trusted access or SSH tunneling until TLS support.
 
 ### Integration credentials (0.8.2)
 
 Administration → Integration credentials also supports encrypted bearer tokens for approved HTTPS REST origins, SAP basic/bearer authentication and n8n bearer authentication. Managed REST aliases appear in API Designer and are enforced against the exact approved origin. Existing environment REST tokens remain supported (legacy tokens are not origin-bound). For SAP and n8n, configure a named service/target in the existing JSON environment catalog with `"credential_alias":"your-alias"` instead of direct credentials; then add the matching secret in the UI. The binding includes the configured endpoint (and SAP client); changing that endpoint invalidates the binding. Create a different alias instead of reusing it. Missing/disabled SAP credentials block reads; missing/disabled n8n credentials block delivery jobs, which can be retried after restoring the original credential. Rotation of a secret does not require a restart. Environment-supplied secrets remain unchanged; no automatic secret migration. No deletion of integration credential aliases (disable or rotate them to preserve bindings). Host backups require both persistent volumes.
+
+### Direct TLS and offline key rotation (0.8.3)
+
+Optional direct HTTPS: place a trusted certificate chain (cert.pem) and private key (key.pem) in a protected host directory readable by container UID 10001. Set NGEP_TLS_DIR in .env and start with `docker compose -f compose.yaml -f compose.tls.yaml up -d --build`. Use the same files for subsequent Compose commands (or set COMPOSE_FILE in .env). HTTPS uses the same port, automatically enables secure cookies, and requires TLS 1.2+. Browser clients must trust the certificate and its hostname/IP. The local container health check only skips verification for its loopback health probe. The private-LAN source filter remains enabled. Do not expose the service publicly. No automatic certificate issuance.
+
+Master-key rotation is an explicit offline operation; back up the matching database and key first:
+
+```sh
+docker compose stop studio
+docker compose run --rm --no-deps --entrypoint python studio /app/vault.py rotate --confirm
+docker compose up -d
+```
+
+Use the TLS Compose override consistently if enabled. The instance lock prevents concurrent server/rotation access. Rotation re-encrypts both provider and integration records in a SQLite transaction, then atomically promotes a staged key; restart can recover the correct staged key using the committed database fingerprint. If rotation fails, preserve both key files and the database. Old database backups require the corresponding old key. Back up both volumes again after rotation. The command does not change external provider keys.
 
 ## Identity and administration (0.8)
 
@@ -132,7 +146,7 @@ Roles:
 - Developer: trusted workspace-wide design, publishing, records, API, SAP, AI and automation access; no user administration/audit.
 - Runtime user: assigned published apps only, submission and scoped data-widget requests. No access to raw database, integrations, draft endpoints or submission history.
 
-Assignments include future published versions and all rows/fields actually exposed by app widgets; review app contents and automation effects before granting access. No record/field-level permissions, per-developer project isolation or tenants yet. Sessions remain in memory, eight hours maximum. In-flight requests may finish after account revocation. Audit records request outcome, authenticated actor, role, time and peer; never bodies or headers. It is local, append-only through the application but not tamper-proof, and audit writes are best-effort after requests, not transactional proof of every action. Back up and monitor growth. Keep the platform on a trusted LAN; TLS/SSO, general integration credential vault, rate-limit hardening and independent security review are still needed.
+Assignments include future published versions and all rows/fields actually exposed by app widgets; review app contents and automation effects before granting access. No record/field-level permissions, per-developer project isolation or tenants yet. Sessions remain in memory, eight hours maximum. In-flight requests may finish after account revocation. Audit records request outcome, authenticated actor, role, time and peer; never bodies or headers. It is local, append-only through the application but not tamper-proof, and audit writes are best-effort after requests, not transactional proof of every action. Back up and monitor growth. Keep the platform on a trusted LAN; SSO, production-grade rate-limit hardening and independent security review are still needed.
 
 ## Update and backup
 

@@ -1,4 +1,4 @@
-import os, json, sqlite3, secrets, time, hmac, threading, re, ipaddress, datetime
+import os, json, sqlite3, secrets, time, hmac, threading, re, ipaddress, datetime, ssl, socket
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
@@ -16,7 +16,9 @@ VAULT_KEY_FILE=os.getenv("NGEP_VAULT_KEY_FILE",DB+".vault-key")
 VAULT=None
 USER = os.getenv("NGEP_ADMIN_USER", "admin")
 PASSWORD = os.getenv("NGEP_ADMIN_PASSWORD", "")
-SECURE = os.getenv("NGEP_SECURE_COOKIE", "false").lower() == "true"
+TLS_CERT=os.getenv("NGEP_TLS_CERT_FILE","")
+TLS_KEY=os.getenv("NGEP_TLS_KEY_FILE","")
+SECURE = bool(TLS_CERT) or os.getenv("NGEP_SECURE_COOKIE", "false").lower() == "true"
 HOOK = os.getenv("N8N_WEBHOOK_URL", "")
 TOKEN = os.getenv("N8N_WEBHOOK_TOKEN", "")
 WEB = Path(__file__).parent / "web"
@@ -371,8 +373,41 @@ def check_bindings(c,schema,publishing=False):
         missing=[col["label"] for col in table["columns"] if col["required"] and col["key"] not in binding["mapping"].values()]
         if missing: raise ValueError("Map required columns: "+", ".join(missing))
 
+class BoundedServer(ThreadingHTTPServer):
+    request_queue_size=64
+    def __init__(self,addr,handler,context=None):
+        self.slots=threading.BoundedSemaphore(32)
+        self.tls_context=context
+        super().__init__(addr,handler)
+    def process_request(self,request,client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request);return
+        try:super().process_request(request,client_address)
+        except Exception:
+            self.slots.release();raise
+    def process_request_thread(self,request,client_address):
+        try:
+            request.settimeout(20)
+            if self.tls_context:
+                try:request=self.tls_context.wrap_socket(request,server_side=True)
+                except (OSError,ssl.SSLError):return
+            super().process_request_thread(request,client_address)
+        finally:
+            request.close();self.slots.release()
+
+def tls_context():
+    if bool(TLS_CERT)!=bool(TLS_KEY):raise SystemExit("Configure both TLS certificate and key")
+    if not TLS_CERT:return None
+    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version=ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(TLS_CERT,TLS_KEY)
+    return ctx
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "NGEP"
+    def log_request(self,code="-",size="-"):
+        self.log_message("HTTP %s %s",getattr(self,"command","unknown") if getattr(self,"command","") in ("GET","POST") else "other",code)
+    def log_error(self,*args):self.log_message("HTTP handler error")
     def respond(self,status,data,ctype="application/json",cookie=None):
         if ctype=="application/json": data=json.dumps(data,allow_nan=False).encode()
         self.response_status=status
@@ -777,6 +812,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=="__main__":
     if len(PASSWORD)<12 or PASSWORD=="change-me-before-start": raise SystemExit("Set a unique NGEP_ADMIN_PASSWORD of at least 12 characters")
     if HOOK and (urlsplit(HOOK).scheme not in ("http","https") or not urlsplit(HOOK).hostname): raise SystemExit("Invalid N8N_WEBHOOK_URL")
+    instance_fd=vault.instance_lock(DB)
+    context=tls_context()
     initialize()
     threading.Thread(target=automation.worker,args=(db,workflow_targets),daemon=True,name="automation-worker").start()
-    ThreadingHTTPServer(("0.0.0.0",int(os.getenv("PORT","8080"))),Handler).serve_forever()
+    BoundedServer(("0.0.0.0",int(os.getenv("PORT","8080"))),Handler,context).serve_forever()
