@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.0 — 2026-11-28
+Professional workspace shell, responsive sidebar, keyboard destination search, light/dark theme, application metrics, catalog filtering and list/grid layouts. No database or application schema changes. Staged React and migration architecture documented.
+
 ## 0.17.0 — 2026-11-28
 Database-backed readiness, redacted administrative diagnostics and private offline SQLite snapshot, checksum/vault verification and non-overwriting restore staging. Operational runbook and threat model. Production security/load/recovery acceptance remains pending.
 

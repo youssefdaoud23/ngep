@@ -71,6 +71,9 @@ Canonical SHA-256 JSON packages include validated application schema and transit
 ## Operational assurance (0.17)
 Public-on-LAN liveness and minimal readiness endpoints, admin-only aggregate process diagnostics and automation-state counts. Offline SQLite backup holds the instance maintenance lock, uses the SQLite backup API, verifies paired vault and all encrypted entries, integrity/foreign-key checks and file hashes; restore stages into an absent private directory only. PostgreSQL backup remains operator-managed. No public deployment or production-readiness claim.
 
+## Workspace design system (0.18)
+Shared CSS semantic tokens, accessible role-aware sidebar, command navigation, client-local display preferences, searchable application catalog and responsive shell. Backend authorization and app schema are unchanged. Existing renderer is preserved during incremental frontend migration.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 

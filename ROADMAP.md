@@ -36,7 +36,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [ ] 0.14 real SAP sandbox acceptance: explicitly deferred by operator; no real write enablement. Continue independent milestones.
 - [x] 0.15.0 source: installable PWA static shell, encrypted device-only submission outbox, account-bound idempotent synchronization; fixture CI passed (46158467194).
 - [x] 0.16.0: deterministic portable app packages, isolated empty-table imports, immutable-version history and rollback; CI passed (46158898594).
-- [x] 0.17.0 source: readiness, redacted diagnostics, SQLite backup verification and safe restore staging; CI pending.
+- [x] 0.17.0: readiness, redacted diagnostics, SQLite backup verification and safe restore staging; CI passed (46159362133).
+- [x] 0.18.0 source: enterprise workspace shell and shared design tokens, catalog controls, role-aware navigation, keyboard command search and theme; acceptance pending.
 - [ ] 0.17 remaining: independent penetration test, production load/soak tests, PostgreSQL disaster recovery rehearsal, dependency inventory/review, external monitoring and actual deployment acceptance.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 
@@ -54,6 +55,13 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 | 0.15 | Mobile/PWA, offline data and sync | Offline queue, encrypted local storage where feasible, conflict policy, retry/deduplication, access revocation and device tests. |
 | 0.16 | Project packaging, Git, dev/test/prod environments, transports, rollback | Export/import with dependency resolution, no secrets, deterministic manifests, promotion approval and recoverable rollback. |
 | 0.17 | Reliability, performance and security hardening | Threat model, dependency/SBOM review, penetration testing, load/soak tests, backup/restore drills, monitoring, operational runbook. |
+| 0.18 | Professional cockpit | Accessible role-aware navigation, responsive shell, consistent tokens, catalog search and regression tests. |
+| 0.19 | React/TypeScript visual designer | Incremental migration, existing schema round-trip and publication parity; retain rollback path. |
+| 0.20 | OpenUI5 compatibility runtime | Version-pinned open-source UI5 controls, separate isolated renderer, controlled data bridge. |
+| 0.21 | Legacy application analysis | Authorized export inspection, component/dependency inventory and compatibility report. |
+| 0.22 | Native and compatibility conversion | Reviewed mappings, no silent loss, unsupported items block parity. |
+| 0.23 | Migration parity certification | Original-vs-migrated visual and behavioral fixtures; real authorized app acceptance separate. |
+| 0.24 | Advanced visual workflows | Bounded declarative workflow graph and execution controls. |
 | 1.0 | Production-ready release candidate | Acceptance on representative real workflows, independent security review, supported deployment, upgrade/rollback, operational documentation and agreed performance/reliability targets. No claim of Neptune parity without evidence. |
 
 ## Follow-up capabilities tracked across milestones
@@ -66,8 +74,10 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - SAP: real service compatibility, transactional test cases and SAP authorization mapping. Native ABAP/Fiori coverage remains a separate research track.
 - Packaging: license selection and third-party license inventory, template catalog and marketplace only after governance.
 
-## Current milestone: v0.17
+## Current milestone: v0.18
 
 Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault added in 0.8.2; TLS and offline master-key rotation in 0.8.3. OIDC foundation added in 0.8.4. Real IdP acceptance, provider logout synchronization and stronger audit/revocation tests remain.
 
 Visual designer foundation delivered in 0.9.0. Data-bound metrics and charts added in 0.9.1. Declarative business rules added in 0.10.0, typed GET parameter bindings and action buttons in 0.10.1; launchpad added in 0.11.0; scoped MCP access added in 0.12.0; PostgreSQL backend and offline migration added in 0.13.0; optional relationship columns, schema evolution and typed queries added in 0.13.2. Advanced relation-bound runtime forms and external DB connectors remain follow-ups. SAP transaction foundation implemented against the isolated simulator; real-system validation deferred at operator request. Continue v0.15 and later independent work. The editor remains framework-free; React/Puck migration is not required for current compatibility. Real deployment, IdP and integration acceptance remain external gates.
+
+The next frontend and compatibility tracks are described in FRONTEND-AND-MIGRATION.md. No proprietary vendor sources are copied into NGEP. Exact Neptune parity is never inferred from a synthetic test or estimated feature count.

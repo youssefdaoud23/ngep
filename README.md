@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.17.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.18.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Professional workspace (0.18)
+
+The new shell includes role-aware collapsible navigation, responsive mobile navigation, a keyboard-accessible workspace command palette (Ctrl/Cmd+K), light/dark theme, application counts, catalog filtering and grid/list views. It retains the existing tested designer/runtime and backend. UI preferences are stored only on the local browser. See [FRONTEND-AND-MIGRATION.md](FRONTEND-AND-MIGRATION.md) for the staged React/TypeScript designer and legacy application compatibility plan.
 
 ## Visual designer (0.9)
 

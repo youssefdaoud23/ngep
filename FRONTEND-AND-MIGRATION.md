@@ -1,0 +1,25 @@
+# NGEP frontend and migration architecture
+
+## Goal
+
+Make NGEP a professional, independent enterprise development platform. Preserve existing application schemas, IDs, versions, database records and server-side controls. Neptune is a compatibility target, not a source of proprietary code. Do not claim feature or behavioral parity without evidence.
+
+## Frontend increments
+
+0.18 establishes shared semantic design tokens, workspace navigation, global destination search, account chrome, responsive layouts, light/dark modes and application library controls. It deliberately reuses the existing renderer to avoid a big-bang rewrite.
+
+0.19 introduces an independently built React + TypeScript frontend with Vite, a local component system based on shadcn/ui and Tailwind, and a typed API client. Evaluate Puck against the existing nested schema and drag/drop behavior; maintain stable IDs and use a lossless schema adapter, not a second canonical schema. Introduce rich grids using TanStack Table, charts using ECharts, and later a sandbox-aware code editor (Monaco). Pin dependencies, retain lockfile and licenses, build locally into Docker, serve only approved static assets, no CDN or remote runtime code. Add component, keyboard, responsive, visual regression and complete old-schema round-trip tests. Replace screens incrementally; do not remove the existing implementation until acceptance.
+
+## Compatibility and migration tracks
+
+0.20: a separately isolated OpenUI5 renderer using pinned, locally hosted Apache-2.0 open-source distribution. Start with standard controls, XML view structure, models and binding paths. Imported source is untrusted. No arbitrary JavaScript execution in the Studio origin. Any eventual executable compatibility runtime must use a separate origin and explicit capability-limited broker (not cookies, generic network access or parent DOM); CSP, strict postMessage protocol and negative tests required. Use original app-owned source only with authorization. Proprietary Neptune helpers must be independently implemented from documented behavior; do not copy vendor runtime or use unlicensed SAPUI5-only controls.
+
+0.21: read-only import analyzer, start with authorized exported source artifacts or synthetic fixtures. Inventory files, versions, controls, IDs, hierarchy, bindings, translations, event handlers, models, API/AJAX calls, custom CSS and external dependencies. Bound input size and depth, reject archive traversal and external entities, never execute or fetch content during analysis. Real export formats vary by Neptune edition/version; support explicitly identified formats only. Unknown formats return an unsupported report, not a guessed conversion.
+
+0.22: two conversion modes: native schema conversion for supported controls and declarative events; compatibility mode for supported UI5 structure. Preserve source IDs where valid or emit explicit deterministic mapping. Produce a draft, never auto-publish. Unmapped controls/scripts/models/API calls remain visible blockers; never silently discard functionality. External integrations are disconnected until manually authorized and remapped. ABAP behavior remains on the SAP backend; no claim of automatic ABAP translation.
+
+0.23: parity harness with input/output traces, navigation, bindings, visible state, screenshots at multiple sizes, expected integration calls, error behavior and data changes. Synthetic fixtures run on both sides; authorized sanitized legacy exports and original runtime observations are needed for real certification. Record per-test pass/fail/not-tested and environment/version; unresolved dependencies block full equivalence. Never claim all Neptune apps run unchanged.
+
+## Acceptance and licensing
+
+Public repository: synthetic examples and independently written adapters only. Never upload customer application exports, credentials, proprietary runtime files or SAP business data. Before real migration obtain permission to use a sanitized export and observe original behavior; confirm relevant licenses. No SAP sandbox is required for synthetic analyzer and renderer work. Live SAP and production security acceptance remain separate. Real application migration certification needs original expected behavior even without a SAP sandbox.
