@@ -1,0 +1,9 @@
+# SAP transaction lab
+
+The operator has no SAP sandbox. Live acceptance is deferred, not waived. Enable the simulator using NGEP_SAP_DEMO=true in .env. The server constructs its own loopback service with synthetic materials. Only administrators can access the lab. No external SAP data or credentials enter the simulator. No public port is opened for it. The simulated records are in memory and reset on restart; persistent receipts are retained for review.
+
+Supported: OData V4 metadata, bounded reads, POST create, GET single key and ETag, PATCH with exact If-Match. Each mutation fetches a CSRF token and retains the session cookie using a cookie jar. Requests are reserved by unique ID before the network call; conflicting reuse is rejected, identical replay returns the stored receipt. No automatic write retry after ambiguous outcomes. Receipt records contain no request values, credentials, session cookies or CSRF token. This is not exactly-once delivery to SAP; reconciliation is required for uncertain outcomes.
+
+Reference protocol behavior: [SAP Gateway CSRF protection](https://help.sap.com/docs/SAP_NETWEAVER_AS_ABAP_FOR_SOH_740/68bf513362174d54b58cddec28794093/b35c22518bc72214e10000000a44176d.html), [SAP Gateway ETag handling](https://help.sap.com/docs/SAP_NETWEAVER_AS_ABAP_FOR_SOH_740/68bf513362174d54b58cddec28794093/bea0e62beca343fca78ded10f2937658.html).
+
+Deferred until authorized real sandbox: per-entity write allowlists and metadata-derived writable properties, V2 update semantics, SAP-specific error handling, service principal propagation, real CSRF cookie compatibility, ETag support variations, business authorization, reconciliation, and transactional app actions. Real SAP service routes support only metadata and reads. Never bypass that boundary to test on production.

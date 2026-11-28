@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.0 — 2026-11-28
+Opt-in isolated synthetic SAP OData V4 transaction lab. Create and conditional update, CSRF sessions, persistent request receipts and duplicate protection. Real SAP writes remain disabled; no live-system certification.
+
 ## 0.13.3 — 2026-11-28
 Pin grid column visibility at publication and project row payloads on the server. Optional column additions do not leak new values into already-published apps. Legacy snapshots use original-column metadata with a conservative fallback.
 

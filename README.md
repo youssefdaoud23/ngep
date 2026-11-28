@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.13.3 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.14.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -131,6 +131,10 @@ NGEP_AI_PROVIDERS_JSON='{"claude":{"kind":"anthropic","model":"YOUR_CLAUDE_MODEL
 Provider kinds: anthropic (native Messages), openai (Chat Completions), openai-responses (Responses), gemini (OpenAI-compatible Google API), ollama, compatible (custom origin and optional path ending /chat/completions). Compatible servers may set token_parameter to max_tokens or max_completion_tokens and json_mode false if unsupported. All providers support token_limit (512–16384); local context is currently capped at 8192. The legacy Ollama/cloud settings still work. Model availability and JSON support depend on the provider. Select any configured model in NGEP AI without another restart. Keys are not exposed to browsers. Cloud prompts require explicit confirmation for every generation.
 
 Claude Code and Codex CLI are separate coding agents. They can work on this Git repository using their own official authentication. NGEP does not import subscription session tokens, run agents with shell access or embed these CLIs. Direct API keys are the supported application integration; API charges are separate from any chat subscription.
+
+## SAP transaction lab (0.14)
+
+No SAP system needed: set `NGEP_SAP_DEMO=true` in `.env`, then rebuild/restart. Sign in as administrator and open SAP Connector → NGEP SAP simulator → Materials. Create or update synthetic materials. Update requires loading the existing record and its ETag. The simulator is an internal loopback-only OData V4 service, with CSRF token/cookie pairing and conditional PATCH. Synthetic records reset on restart; durable transaction receipts remain. Request IDs deduplicate identical requests; uncertain outcomes are never automatically retried. Real configured SAP services remain GET-only, irrespective of their credentials. No DELETE, real write enablement, runtime write binding or live SAP certification yet. See SAP-LAB.md.
 
 ## SAP Connector (read-only OData)
 
