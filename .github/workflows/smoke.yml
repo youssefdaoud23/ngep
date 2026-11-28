@@ -24,7 +24,7 @@ jobs:
       - name: API lifecycle tests
         run: python3 -m unittest discover -s tests -v
       - name: JavaScript syntax
-        run: node --check web/studio.js
+        run: node --check web/studio.js && node --check web/offline.js && node --check web/sw.js
       - name: Docker build and health
         run: |
           docker compose up -d --build --wait

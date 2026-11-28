@@ -32,7 +32,7 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.13.1 source: backend identity guard, frozen SQLite and verified non-divergent rollback.
 - [x] 0.13.2 source: optional-column schema evolution, normalized record relationships and typed query builder.
 - [x] 0.13.3: publication-pinned grid projection and browser regression fix; CI 46152718121 passed.
-- [x] 0.14.0 source: isolated OData V4 transaction simulator, CSRF sessions, conditional updates and durable receipts; fixture CI pending.
+- [x] 0.14.0 source: isolated OData V4 transaction simulator, CSRF sessions, conditional updates and durable receipts; fixture CI passed (46157922481).
 - [ ] 0.14 real SAP sandbox acceptance: explicitly deferred by operator; no real write enablement. Continue independent milestones.
 - [x] 0.15.0 source: installable PWA static shell, encrypted device-only submission outbox, account-bound idempotent synchronization; fixture CI pending.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
