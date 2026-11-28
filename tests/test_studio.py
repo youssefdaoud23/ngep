@@ -312,4 +312,43 @@ class StudioTest(unittest.TestCase):
         self.assertIsNotNone(s["record_id"])
         self.assertEqual(self.request("/api/tables/"+r["table_id"]+"/records")["records"][0]["values"],{"employee":"Alice","quantity":3})
 
+    def test_identity_scoped_runtime(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        table=self.request("/api/tables",{"name":"Role table","columns":[{"key":"value","label":"Value","type":"text","required":False}]},csrf,201)["id"]
+        self.request("/api/tables/"+table+"/records",{"values":{"value":"Assigned data"}},csrf,201)
+        schema={"name":"Role app","schema_version":2,"pages":[{"id":"p","label":"Page","children":[{"id":"f","type":"text","label":"Input"},{"id":"w","type":"data_table","label":"Records","table_id":table}]}]}
+        aid=self.request("/api/apps",schema,csrf,201)["id"]
+        other=self.request("/api/apps",{"name":"Private app","fields":[]},csrf,201)["id"]
+        self.request("/api/apps/"+aid+"/publish",{},csrf);self.request("/api/apps/"+other+"/publish",{},csrf)
+        uid=self.request("/api/admin/users",{"username":"runtime-test","password":"runtime-password-only","role":"user"},csrf,201)["id"]
+        self.request("/api/admin/users/"+uid,{"revision":1,"role":"user","enabled":True,"grants":[aid]},csrf)
+        admin=self.client
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        login=self.request("/api/login",{"user":"runtime-test","password":"runtime-password-only"})
+        self.assertEqual(login["role"],"user");usercsrf=login["csrf"]
+        self.assertEqual([x["id"] for x in self.request("/api/apps")],[aid])
+        self.request("/api/apps/"+other+"/runtime",expected=404)
+        for route in ("/api/admin/users","/api/admin/audit","/api/tables","/api/connections","/api/sap/services","/api/automation/jobs","/api/apps/"+aid,"/api/apps/"+aid+"/submissions"):
+            self.request(route,expected=403)
+        self.request("/api/apps/"+aid+"/publish",{},usercsrf,403)
+        self.request("/api/apps/"+aid+"/widget",{"version":1,"node_id":"w"},expected=403)
+        self.request("/api/apps/"+aid+"/widget",{"version":1,"node_id":"fake"},usercsrf,404)
+        self.request("/api/apps/"+aid+"/widget",{"version":2,"node_id":"w"},usercsrf,409)
+        r=self.request("/api/apps/"+aid+"/widget",{"version":1,"node_id":"w","table_id":"ignored"},usercsrf)
+        self.assertEqual(r["result"]["records"][0]["values"]["value"],"Assigned data")
+        self.request("/api/apps/"+aid+"/submit",{"version":1,"values":{"f":"yes"}},usercsrf,201)
+        runtime=self.client;self.client=admin
+        self.request("/api/admin/users/"+uid,{"revision":2,"role":"user","enabled":False,"grants":[aid]},csrf)
+        self.client=runtime;self.request("/api/apps",expected=401)
+        self.client=admin
+        rows=self.request("/api/admin/users");self.assertNotIn("password_hash",json.dumps(rows))
+        for _ in range(20):
+            audit=self.request("/api/admin/audit")["events"]
+            if any(x["actor"]=="runtime-test" and x["status"]==403 for x in audit):break
+            time.sleep(.05)
+        self.assertTrue(any(x["actor"]=="runtime-test" and x["status"]==403 for x in audit))
+        self.assertNotIn("runtime-password-only",json.dumps(audit))
+        self.request("/api/admin/users",{"username":"admin","password":"duplicate-password","role":"admin"},csrf,400)
+
 if __name__=="__main__": unittest.main()

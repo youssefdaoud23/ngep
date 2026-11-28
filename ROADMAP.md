@@ -49,4 +49,4 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 
 ## Current milestone: v0.8
 
-Start with a deny-by-default server-side permission model, managed local accounts, explicit app grants, scoped runtime data access and request audit. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. Next patch adds encrypted credential management and provider UI, followed by SSO and stronger audit/revocation tests.
+Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. Next patch adds encrypted credential management and provider UI, followed by SSO and stronger audit/revocation tests.

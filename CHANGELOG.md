@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.0 — 2026-11-28
+Managed local users, administrator/developer/runtime roles, published app assignments, scoped runtime widgets, session revocation and request audit. Additive SQLite migration; original administrator and app data preserved. Credential vault and SSO deferred to later patches.
+
 ## 0.7.0 — 2026-11-28
 Read-only SAP OData V2/V4 connector: operator-configured services, metadata discovery, entity/property explorer, record preview and published SAP data components. HTTPS credential requirements, entity allowlist, bounded projected reads and mock SAP regression tests. No changes to existing application data or LAN settings.
 

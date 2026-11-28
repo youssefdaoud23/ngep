@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.7.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.8.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -47,7 +47,7 @@ Existing 0.1 drafts automatically open as a single page in the editor; the conve
 4. Add a Data table component, select a table in its Properties, and preview or run the app to display the latest records.
 5. Publish and submit: the typed record and existing submission history are committed together. An invalid record rolls back both. The submission history retains a link to its structured record. n8n delivery is queued durably in the same transaction when configured.
 
-Tables are shared among this single administrator's apps. Table definitions are immutable for now (create a new table instead of altering a schema); records have stable IDs. Limit: 100 tables, 30 columns per table, 64 KiB per record, 50 records per list page. The runtime grid is read-only and shows the newest 50; edits and archive are in Database. This is a logical table catalog backed by SQLite JSON records, not an arbitrary SQL designer or external database connector. Existing applications and submissions are preserved through additive startup migrations. Keep a backup before upgrading.
+Tables are shared across the trusted developer/administrator workspace; runtime users access only widgets in assigned published apps. Table definitions are immutable for now (create a new table instead of altering a schema); records have stable IDs. Limit: 100 tables, 30 columns per table, 64 KiB per record, 50 records per list page. The runtime grid is read-only and shows the newest 50; edits and archive are in Database. This is a logical table catalog backed by SQLite JSON records, not an arbitrary SQL designer or external database connector. Existing applications and submissions are preserved through additive startup migrations. Keep a backup before upgrading.
 
 ## API Designer
 
@@ -112,6 +112,17 @@ Use HTTPS with valid certificates for credentials. Alternatively specify token f
 All active environment keys, session cookie, drag/drop identifiers, image and volume identifiers now use NGEP. Existing installations must migrate rather than simply pull this version: the old volume key and environment prefix have changed. The canonical repository is https://github.com/youssefdaoud23/ngep.
 
 For an old running container, including when the checkout or its .env was deleted, clone the new repository in a new directory and run `python3 scripts/migrate_legacy.py`. The script identifies the legacy container using Compose labels, recovers the server settings from container metadata without printing secrets, copies the original database volume to the new Compose volume, and leaves the old container stopped and the original volume intact. It refuses to overwrite an existing .env or target volume. Run `docker compose up -d --build` after migration. Verify the health endpoint and existing applications before removing the old container/volume. If the old container is already absent, recover the original .env from backup or create a new one; do not delete the old volume. For fresh installations without data, use the normal Start instructions. Old users will need to sign in again.
+
+## Identity and administration (0.8)
+
+The original environment-configured administrator remains the protected recovery account. Open Administration to add managed users with local passwords (12–256 characters), manage role and enabled state, assign published apps, or reset passwords. Managed passwords are salted PBKDF2-SHA256 hashes (600,000 iterations). Changes revoke existing sessions on the next request; managed users may change their own password. The recovery account cannot be altered through the UI. No self-demotion or deletion.
+
+Roles:
+- Administrator: all workspace capabilities, user management and audit.
+- Developer: trusted workspace-wide design, publishing, records, API, SAP, AI and automation access; no user administration/audit.
+- Runtime user: assigned published apps only, submission and scoped data-widget requests. No access to raw database, integrations, draft endpoints or submission history.
+
+Assignments include future published versions and all rows/fields actually exposed by app widgets; review app contents and automation effects before granting access. No record/field-level permissions, per-developer project isolation or tenants yet. Sessions remain in memory, eight hours maximum. In-flight requests may finish after account revocation. Audit records request outcome, authenticated actor, role, time and peer; never bodies or headers. It is local, append-only through the application but not tamper-proof, and audit writes are best-effort after requests, not transactional proof of every action. Back up and monitor growth. Keep the platform on a trusted LAN; TLS/SSO, credential vault, rate-limit hardening and independent security review are still needed.
 
 ## Update and backup
 

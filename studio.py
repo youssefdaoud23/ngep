@@ -8,6 +8,7 @@ import api_designer
 import automation
 import ai_builder
 import sap_connector
+import identity
 
 DB = os.getenv("NGEP_DB", "studio.db")
 USER = os.getenv("NGEP_ADMIN_USER", "admin")
@@ -86,6 +87,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS submission_records(submission_id TEXT PRIMARY KEY REFERENCES submissions(id), record_id TEXT NOT NULL UNIQUE REFERENCES data_records(id));
         """)
         automation.initialize(c)
+        identity.initialize(c)
 
 def validate_schema(value):
     if not isinstance(value, dict): raise ValueError("Invalid schema")
@@ -329,6 +331,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "NGEP"
     def respond(self,status,data,ctype="application/json",cookie=None):
         if ctype=="application/json": data=json.dumps(data,allow_nan=False).encode()
+        self.response_status=status
         self.send_response(status)
         self.send_header("Content-Type",ctype)
         self.send_header("Content-Length",str(len(data)))
@@ -360,6 +363,12 @@ class Handler(BaseHTTPRequestHandler):
             if item and item[1]<=time.time():
                 SESSIONS.pop(sid,None)
                 item=None
+        if item:
+            with db() as c: actor=identity.refresh(c,item[2],item[3],USER)
+            if not actor:
+                with LOCK: SESSIONS.pop(sid,None)
+                return sid,None
+            self.actor=actor
         return sid,item
 
     def cookie(self,sid,age):
@@ -372,11 +381,19 @@ class Handler(BaseHTTPRequestHandler):
         if not allowed_peer(self.client_address[0], ALLOWED_NETWORKS) or any(h in self.headers for h in PROXY_HEADERS):
             self.close_connection = True
             return self.respond(403,{"error":"Direct access from an allowed private network is required"})
-        try: self.route(method,urlsplit(self.path).path)
+        path=urlsplit(self.path).path
+        self.actor=None;self.response_status=500
+        try: self.route(method,path)
         except (ValueError,TypeError,OverflowError) as exc: self.respond(400,{"error":str(exc)})
         except Exception:
             self.log_error("Unhandled request failure")
             self.respond(500,{"error":"Internal server error"})
+        finally:
+            if path.startswith("/api/") and path not in ("/api/session","/api/admin/audit"):
+                try:
+                    actor=self.actor or {}
+                    with db() as c: identity.audit(c,actor.get("username","anonymous"),actor.get("role","none"),method,path,self.response_status,self.client_address[0])
+                except Exception:self.log_error("Audit persistence failed")
 
     def route(self,method,path):
         if method=="GET":
@@ -395,20 +412,52 @@ class Handler(BaseHTTPRequestHandler):
                 if count>=10: return self.respond(429,{"error":"Too many attempts; try again in a minute"})
                 ATTEMPTS[ip]=(count+1,until)
             u,p=b.get("user"),b.get("password")
-            if not isinstance(u,str) or not isinstance(p,str) or not (hmac.compare_digest(u.encode(),USER.encode()) and hmac.compare_digest(p.encode(),PASSWORD.encode())):
-                return self.respond(401,{"error":"Invalid credentials"})
+            with db() as c: actor=identity.authenticate(c,u,p,USER,PASSWORD)
+            if not actor:return self.respond(401,{"error":"Invalid credentials"})
+            self.actor=actor
             sid,csrf=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
             with LOCK:
                 for key,(_,until) in list(SESSIONS.items()):
                     if until<=now: SESSIONS.pop(key,None)
-                SESSIONS[sid]=(csrf,now+28800)
+                SESSIONS[sid]=(csrf,now+28800,actor["id"],actor["revision"])
                 ATTEMPTS.pop(ip,None)
-            return self.respond(200,{"csrf":csrf},cookie=self.cookie(sid,28800))
+            return self.respond(200,{"csrf":csrf,"user":actor["username"],"role":actor["role"],"bootstrap":actor["id"]=="root"},cookie=self.cookie(sid,28800))
         sid,session=self.session()
         if not session: return self.respond(401,{"error":"Sign in required"})
-        if method=="GET" and path=="/api/session": return self.respond(200,{"csrf":session[0],"user":USER})
+        if method=="GET" and path=="/api/session": return self.respond(200,{"csrf":session[0],"user":self.actor["username"],"role":self.actor["role"],"bootstrap":self.actor["id"]=="root"})
         if method=="POST" and not hmac.compare_digest(self.headers.get("X-CSRF-Token","").encode(),session[0].encode()):
             return self.respond(403,{"error":"Invalid CSRF token"})
+        if not identity.allowed_route(self.actor["role"],method,path):
+            return self.respond(403,{"error":"Access denied"})
+        if method=="POST" and path=="/api/account/password":
+            if self.actor["id"]=="root":raise ValueError("Bootstrap password is configured in .env")
+            body=self.body()
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                row=c.execute("SELECT * FROM users WHERE id=?",(self.actor["id"],)).fetchone()
+                if not row or not row["enabled"] or row["revision"]!=self.actor["revision"] or not identity.verify(body.get("current"),row["password_hash"]):return self.respond(403,{"error":"Invalid current password or expired session"})
+                encoded=identity.password_hash(body.get("password"))
+                c.execute("UPDATE users SET password_hash=?,revision=revision+1 WHERE id=?",(encoded,self.actor["id"]))
+                c.commit()
+            return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if path=="/api/admin/users":
+            with db() as c:
+                if method=="GET":return self.respond(200,identity.users(c,USER))
+                c.execute("BEGIN IMMEDIATE")
+                ident=identity.create(c,self.body(),USER)
+                c.commit()
+                return self.respond(201,{"id":ident})
+        user_match=re.fullmatch(r"/api/admin/users/([a-f0-9]{24})",path)
+        if user_match and method=="POST":
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                identity.update(c,user_match.group(1),self.body(),self.actor["id"])
+                c.commit()
+            return self.respond(200,{"ok":True})
+        if method=="GET" and path=="/api/admin/audit":
+            offset=int(parse_qs(urlsplit(self.path).query).get("offset",["0"])[0])
+            if not 0<=offset<=100000:raise ValueError("Invalid offset")
+            with db() as c:return self.respond(200,identity.list_audit(c,offset))
         if method=="POST" and path=="/api/logout":
             with LOCK: SESSIONS.pop(sid,None)
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
@@ -552,17 +601,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(405,{"error":"Method not supported"})
         if path=="/api/apps":
             with db() as c:
-                if method=="GET": return self.respond(200,[dict(r) for r in c.execute("SELECT id,name,published FROM apps ORDER BY name,id")])
+                if method=="GET":
+                    if self.actor["role"]=="user":
+                        rows=c.execute("SELECT a.id,a.published,v.schema FROM apps a JOIN app_grants g ON g.app_id=a.id JOIN versions v ON v.app_id=a.id AND v.version=a.published WHERE g.user_id=? ORDER BY a.id",(self.actor["id"],))
+                        return self.respond(200,[{"id":r["id"],"name":json.loads(r["schema"])["name"],"published":r["published"]} for r in rows])
+                    return self.respond(200,[dict(r) for r in c.execute("SELECT id,name,published FROM apps ORDER BY name,id")])
                 schema=validate_schema(self.body()); ident=secrets.token_hex(12)
                 check_bindings(c,schema)
                 c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",(ident,schema["name"],json.dumps(schema)))
             return self.respond(201,{"id":ident})
-        match=re.fullmatch(r"/api/apps/([a-f0-9]{24})(?:/(publish|runtime|submit|submissions))?",path)
+        match=re.fullmatch(r"/api/apps/([a-f0-9]{24})(?:/(publish|runtime|submit|submissions|widget))?",path)
         if not match: return self.respond(404,{"error":"Not found"})
         ident,action=match.groups()
         with db() as c:
             app=c.execute("SELECT * FROM apps WHERE id=?",(ident,)).fetchone()
-            if not app: return self.respond(404,{"error":"Application not found"})
+            if not app or not identity.permitted(c,self.actor,ident): return self.respond(404,{"error":"Application not found"})
             if method=="GET" and action is None: return self.respond(200,{"id":ident,"draft":json.loads(app["draft"]),"published":app["published"]})
             if method=="POST" and action is None:
                 schema=validate_schema(self.body())
@@ -586,8 +639,35 @@ class Handler(BaseHTTPRequestHandler):
             version=app["published"]
             schema=json.loads(c.execute("SELECT schema FROM versions WHERE app_id=? AND version=?",(ident,version)).fetchone()["schema"])
             if method=="GET" and action=="runtime": return self.respond(200,{"version":version,"schema":schema})
+            if method=="POST" and action=="widget":
+                body=self.body()
+                if type(body.get("version")) is not int or body["version"]!=version:return self.respond(409,{"error":"Published version changed; reopen runtime"})
+                node=next((n for n in all_nodes(schema) if n["id"]==body.get("node_id")),None)
+                if not node: return self.respond(404,{"error":"Widget not found"})
+                kind=node["type"]
+                if kind=="data_table":
+                    table=get_table(c,node["table_id"])
+                    if not table:raise ValueError("Table not configured")
+                    return self.respond(200,{"table":table,"result":list_records(c,node["table_id"],0)})
+                if kind=="api_result":
+                    op=get_operation(c,node["operation_id"])
+                    if not op or op["method"]!="GET":raise ValueError("Read-only operation required")
+                    r=api_designer.execute(op,None,API_ORIGINS,API_TOKENS)
+                    if not r["ok"]:raise ValueError("API returned HTTP "+str(r["status"]))
+                    data=r["data"]
+                    for key in node.get("data_path","").split(".") if node.get("data_path") else []:
+                        if isinstance(data,dict) and key in data:data=data[key]
+                        elif isinstance(data,list) and key.isdecimal() and int(key)<len(data):data=data[int(key)]
+                        else:raise ValueError("JSON data path not found")
+                    return self.respond(200,{"data":data})
+                if kind=="sap_result":
+                    service=SAP_SERVICES.get(node["service"])
+                    if not service:raise ValueError("SAP service not configured")
+                    return self.respond(200,sap_connector.read(service,node["entity"],50))
+                return self.respond(400,{"error":"Not a data widget"})
             if method=="POST" and action=="submit":
                 c.execute("BEGIN IMMEDIATE")
+                if not identity.permitted(c,self.actor,ident):return self.respond(404,{"error":"Application not found"})
                 latest=c.execute("SELECT published FROM apps WHERE id=?",(ident,)).fetchone()[0]
                 b=self.body()
                 if type(b.get("version")) is not int or b["version"]!=version or latest!=version: return self.respond(409,{"error":"Published version changed; reopen runtime"})
