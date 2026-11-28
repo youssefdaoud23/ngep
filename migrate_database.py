@@ -4,7 +4,7 @@ from pathlib import Path
 import database,vault
 # Dependency order. New persistent tables must be added to this manifest before release.
 TABLES=("apps","versions","submissions","data_tables","data_records","record_links","api_operations","submission_records","offline_instance","submission_receipts",
-        "automation_jobs","automation_attempts","native_workflows","native_workflow_versions","sap_write_receipts","users","app_grants","audit_events","app_favorites","oidc_links",
+        "automation_jobs","automation_attempts","native_workflows","native_workflow_versions","native_workflow_runs","native_workflow_run_steps","sap_write_receipts","users","app_grants","audit_events","app_favorites","oidc_links",
         "agent_keys","agent_grants","agent_proposals","vault_meta","vault_providers","vault_integrations")
 IDENT=re.compile(r"[a-z][a-z0-9_]{0,63}")
 def quoted(name):

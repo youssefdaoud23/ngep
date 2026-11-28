@@ -8,6 +8,8 @@ import api_designer
 import automation
 import native_workflow
 import workflow_store
+import workflow_runs
+import samples
 import ai_builder
 import sap_connector
 import identity
@@ -116,6 +118,7 @@ def initialize_schema(c,recover=True):
     offline_sync.initialize(c)
     automation.initialize(c,recover=recover)
     workflow_store.initialize(c)
+    workflow_runs.initialize(c,recover=recover)
     identity.initialize(c)
     c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
     oidc.initialize(c)
@@ -1006,6 +1009,14 @@ class Handler(BaseHTTPRequestHandler):
                     data_query.sync_links(c,table,record_id,values)
                 c.commit()
                 return self.respond(200,{"ok":True,"revision":row["revision"]+1})
+        if method=="GET" and path=="/api/automation/runs":
+            offset=int(parse_qs(urlsplit(self.path).query).get("offset",["0"])[0])
+            if not 0<=offset<=100000:raise ValueError("Invalid offset")
+            with db() as c:return self.respond(200,workflow_runs.list_runs(c,offset))
+        run_match=re.fullmatch(r"/api/automation/runs/([a-f0-9]{32})",path)
+        if method=="GET" and run_match:
+            with db() as c:result=workflow_runs.detail(c,run_match[1])
+            return self.respond(200,result) if result else self.respond(404,{"error":"Run not found"})
         if path=="/api/automation/workflows":
             if method=="GET":
                 offset=int(parse_qs(urlsplit(self.path).query).get("offset",["0"])[0])
@@ -1017,7 +1028,7 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as c:
                     result=workflow_store.create(c,body["graph"]);c.commit()
                 return self.respond(201,result)
-        workflow_match=re.fullmatch(r"/api/automation/workflows/([a-f0-9]{24})(?:/(publish|versions|simulate))?",path)
+        workflow_match=re.fullmatch(r"/api/automation/workflows/([a-f0-9]{24})(?:/(publish|versions|simulate|runs))?",path)
         if workflow_match:
             ident,action=workflow_match.groups()
             try:
@@ -1040,6 +1051,12 @@ class Handler(BaseHTTPRequestHandler):
                         body=self.body();native_workflow.shape(body,("expected_revision","confirm"))
                         if body["confirm"] is not True:raise ValueError("Confirm workflow publication")
                         result=workflow_store.publish(c,ident,body["expected_revision"]);c.commit()
+                    elif method=="POST" and action=="runs":
+                        body=self.body();native_workflow.shape(body,("version","inputs","request_id","confirm"))
+                        if body["confirm"] is not True:raise ValueError("Confirm native workflow execution")
+                        result,created=workflow_runs.reserve(c,ident,body["version"],self.actor["id"],body["request_id"],body["inputs"])
+                        c.commit()
+                        return self.respond(201 if created else 200,result) if result else self.respond(404,{"error":"Published version not found"})
                     elif method=="POST" and action=="simulate":
                         body=self.body();native_workflow.shape(body,("version","inputs"))
                         result=workflow_store.simulate(c,ident,body["version"],body["inputs"])
@@ -1093,6 +1110,13 @@ class Handler(BaseHTTPRequestHandler):
                 else:c.execute("DELETE FROM app_favorites WHERE actor_id=? AND app_id=?",(self.actor["id"],ident))
                 c.commit()
             return self.respond(200,{"favorite":favorite})
+        if path=="/api/samples":
+            if method=="GET":return self.respond(200,samples.CATALOG)
+            body=self.body();native_workflow.shape(body,("sample","confirm"))
+            if body["confirm"] is not True:raise ValueError("Confirm sample creation")
+            with db() as c:
+                result=samples.create(c,body["sample"],validate_schema,validate_table,get_table,validate_record,check_bindings)
+            return self.respond(201,result)
         if path=="/api/apps":
             with db() as c:
                 if method=="GET":
@@ -1287,5 +1311,6 @@ if __name__=="__main__":
                         print("PostgreSQL instance lock connection lost; stopping NGEP",flush=True)
                         os._exit(1)
             threading.Thread(target=lock_watch,daemon=True,name="database-lock-watch").start()
+        threading.Thread(target=workflow_runs.worker,args=(db,),daemon=True,name="native-workflow-worker").start()
         threading.Thread(target=automation.worker,args=(db,workflow_targets),daemon=True,name="automation-worker").start()
         BoundedServer(("0.0.0.0",int(os.getenv("PORT","8080"))),Handler,context).serve_forever()

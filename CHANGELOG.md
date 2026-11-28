@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.0 — 2026-11-28
+Durable pure native workflow execution, transactional version-pinned queues, actor-scoped request deduplication, atomic step receipts, bounded startup recovery, run-history UI, four independent editable synthetic samples. No external effects or existing n8n changes.
+
 ## 0.27.0 — 2026-11-28
 React native workflow graph canvas, automatic layout, accessible node/edge editing, typed property inspector, simulation trace highlighting and canonical JSON synchronization. No new dependencies, database changes or external execution.
 
