@@ -22,6 +22,7 @@ import offline_sync
 import app_package
 import diagnostics
 import migration_analyzer
+import migration_bundle
 import ui5_assets
 DEMO_SERVICE=None
 
@@ -1050,6 +1051,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(201,{"id":ident})
         if method=="POST" and path in ("/api/migration/analyze","/api/migration/create"):
             body=self.body()
+            if "archive_b64" in body:
+                if path.endswith("/create") or "source" in body:raise ValueError("ZIP analysis is read-only and separate from standalone XML conversion")
+                report=migration_bundle.analyze(body["archive_b64"],validate_schema)
+                report["ui5_available"]=False
+                return self.respond(200,report)
             report=migration_analyzer.analyze(body.get("source"),body.get("name"),validate_schema)
             if path.endswith("/analyze"):
                 report["ui5_available"]=ui5_assets.available(WEB)

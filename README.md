@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.20.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.21.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Multi-file migration inventory (0.21)
+
+Migration Studio now accepts a generic UI5 source ZIP for read-only inspection. It lists file paths, types, SHA-256 hashes, sizes, standalone XML-view control/blocker counts, manifest declaration counts and lexical JavaScript dependency hints. It does not extract files, fetch external resources, execute code, or create drafts from ZIPs. Limits: 180 KiB archive, 64 entries, 512 KiB expanded total, 128 KiB per member (XML view analysis still limited to 48,000 bytes). Only ordinary stored/deflated ZIP entries are accepted. Unknown formats and cross-file behavior remain review blockers. Real Neptune export adapters still require authorized edition/version-specific samples. See [MIGRATION.md](MIGRATION.md).
 
 ## OpenUI5 comparison preview (0.20)
 

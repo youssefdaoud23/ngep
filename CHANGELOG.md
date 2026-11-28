@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.0 — 2026-11-28
+Generic UI5 ZIP source inventory, bounded in-memory inspection, explicit read-only API, file hashes/classification, standalone-view analysis, manifest counts and lexical script hints. Rejects unsafe/damaged archives; never extracts, executes or creates a draft. No actual Neptune package compatibility claim.
+
 ## 0.20.0 — 2026-11-28
 Locally hosted, checksum-pinned OpenUI5 1.148.10 preview for the supported UI5 XML subset. Side-by-side native comparison, strict literal-model validation, sandboxed opaque-origin frame, no business effects or imported code execution. Full Neptune compatibility remains pending.
 
