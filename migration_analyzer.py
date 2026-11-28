@@ -124,6 +124,7 @@ def analyze(source,name,validate_schema):
         if ns!=M or kind not in CONTROL_TYPES:
             issue("blocker",path,"unsupported_control","Unsupported control or aggregation: "+ns+"."+kind)
             entry(node,"unsupported","")
+            check(node,{"id"})
             for child in node:control(child)
             return []
         if id(node) in merged:

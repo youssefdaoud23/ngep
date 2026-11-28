@@ -28,7 +28,9 @@ const assert=require('node:assert/strict');
     await page.getByRole('heading',{name:'Applications',exact:true}).waitFor();
     await page.setViewportSize({width:390,height:844});
     await page.getByRole('button',{name:'Toggle navigation',exact:true}).click();
-    await page.getByRole('link',{name:'Database',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Database',exact:true}).click();
+    await page.getByRole('heading',{name:'Database',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Toggle navigation',exact:true}).click();
     await page.getByRole('link',{name:'Applications',exact:true}).click();
     await page.getByRole('heading',{name:'Applications',exact:true}).waitFor();
     await page.setViewportSize({width:1440,height:1000});
@@ -342,5 +344,11 @@ const assert=require('node:assert/strict');
     await page.getByRole('cell',{name:'Fixture material',exact:true}).waitFor();
     assert.equal(errors.length,0,errors.join('\n'));
     console.log('Browser designer, preview, publishing and submission PASS');
+  } catch(e) {
+    console.error("Current screen:",await page.locator("body").getAttribute("data-screen"));
+    console.error("Current headings:",await page.locator("#root h1").allTextContents());
+    console.error("Notice:",await page.locator("#notice").textContent());
+    console.error("Browser errors:",errors);
+    throw e;
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});

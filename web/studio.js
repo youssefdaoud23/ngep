@@ -17,7 +17,7 @@ function historyStep(delta){if(busy||!app)return;const i=historyIndex+delta;if(i
 function discard(){return !dirty||confirm("Discard unsaved changes?")}
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 function login(){csrf="";currentUser=null;app=null;dirty=false;logout.hidden=true;reset("login");const p=el("section",undefined,"panel login"),form=el("form");p.append(el("h1","Welcome to NGEP Studio"),el("p","Sign in to your application workspace."));const user=input("Username","admin",()=>{}),pass=input("Password","",()=>{},"password");const submit=el("button","Sign in","primary");submit.type="submit";form.append(user,pass,submit);form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;try{currentUser=await api("/login",{user:user.querySelector("input").value,password:pass.querySelector("input").value});csrf=currentUser.csrf;await initialView()}catch(err){flash(err.message)}finally{submit.disabled=false}};p.append(form);root.append(p);if(new URLSearchParams(location.search).get("sso")==="failed"){flash("SSO sign-in failed. Ask an administrator to verify your account link.");history.replaceState(null,"",location.pathname)}api("/oidc/status").then(s=>{if(s.enabled&&p.isConnected)p.append(btn("Sign in with "+s.label,()=>location.assign("/api/oidc/start")))}).catch(()=>{})}
-logout.onclick=async()=>{if(busy||!discard())return;try{await api("/logout",{});login()}catch(e){flash(e.message)}};
+logout.onclick=async()=>{if(busy||shellNavigating||!discard())return;try{await api("/logout",{});login()}catch(e){flash(e.message)}};
 async function home(){
   if(currentUser?.role==="user")return launchpad();
   clearRuntimeLink();const apps=await api("/apps");app=null;dirty=false;logout.hidden=false;reset("applications");
@@ -124,10 +124,10 @@ function migrationHome(){
   const bar=el("div",undefined,"toolbar page-heading"),title=el("div",undefined,"heading-copy");title.append(el("div","LEGACY APPLICATION MODERNIZATION","eyebrow"),el("h1","Migration Studio"),el("p","Analyze authorized UI5 source files before converting to native NGEP applications."));bar.append(title);root.append(bar);
   const panel=el("section",undefined,"panel migration-input"),out=el("div",undefined,"stack"),file=el("input"),fileLabel=el("label","UI5 XML view file");
   file.type="file";file.accept=".xml,.json,.txt";fileLabel.append(file);
-  let source="",name="",revision=0,report=null;
+  let source="",name="",revision=0,fileGeneration=0,report=null;
   const nameField=input("New application name","",v=>{name=v;revision++;report=null;out.replaceChildren()});
   panel.append(el("h2","Source analysis"),el("p","Select a standalone .view.xml file you are authorized to use. Full Neptune export packages are not supported yet. Source is analyzed on your NGEP server; no execution, external fetch or AI provider call."),fileLabel,nameField);
-  file.onchange=async()=>{const generation=++revision;report=null;source="";out.replaceChildren();const selected=file.files?.[0];if(!selected)return;try{if(selected.size>48000)throw Error("Source file exceeds 48,000 bytes");const data=await selected.text();if(generation!==revision)return;source=data;if(!name){name=selected.name.replace(/\.view\.xml$|\.xml$|\.json$|\.txt$/i,"").slice(0,100);nameField.querySelector("input").value=name}}catch(e){flash(e.message)}};
+  file.onchange=async()=>{const generation=++fileGeneration;revision++;report=null;source="";out.replaceChildren();const selected=file.files?.[0];if(!selected)return;try{if(selected.size>48000)throw Error("Source file exceeds 48,000 bytes");const data=await selected.text();if(generation!==fileGeneration)return;source=data;if(!name){name=selected.name.replace(/\.view\.xml$|\.xml$|\.json$|\.txt$/i,"").slice(0,100);nameField.querySelector("input").value=name}}catch(e){flash(e.message)}};
   const analyze=btn("Analyze source",async()=>{if(analyze.disabled||!source||!name.trim())return flash("Choose a source and application name");analyze.disabled=true;const generation=revision;try{const result=await api("/migration/analyze",{source,name});if(generation!==revision||!panel.isConnected)return;report=result;showReport(result)}finally{analyze.disabled=false}},"primary");
   panel.append(analyze);root.append(panel,out);
   function showReport(r){
@@ -335,7 +335,7 @@ function shellIcon(name){const svg=document.createElementNS("http://www.w3.org/2
 function readPreference(key){try{return localStorage.getItem(key)}catch(e){return null}}
 function writePreference(key,value){try{localStorage.setItem(key,value)}catch(e){}}
 const navToggle=document.querySelector("#nav-toggle"),nav=document.querySelector("#workspace-nav"),navItems=document.querySelector("#nav-items"),themeToggle=document.querySelector("#theme-toggle"),searchToggle=document.querySelector("#quick-search"),command=document.querySelector("#command-palette"),commandInput=document.querySelector("#command-input"),commandResults=document.querySelector("#command-results");
-let collapsed=readPreference("ngep.sidebar")==="collapsed",mobileOpen=false,shellRole=null;
+let collapsed=readPreference("ngep.sidebar")==="collapsed",mobileOpen=false,shellRole=null,shellNavigating=false;
 function destinations(){
   if(!currentUser)return [];
   const result=[{id:"launchpad",label:"Launchpad",group:"Workspace",icon:"launch",run:launchpad}];
@@ -354,9 +354,11 @@ function destinations(){
   return result
 }
 async function navigateTo(item){
-  if(busy||!discard())return;
+  if(busy||shellNavigating||!discard())return;
   command.open&&command.close();mobileOpen=false;updateSidebar();
-  try{await item.run()}catch(e){if(e.status===401)login();flash(e.message)}
+  if(document.body.dataset.screen===item.id)return;
+  shellNavigating=true;root.inert=true;logout.disabled=true;
+  try{await item.run();dirty=false}catch(e){if(e.status===401)login();flash(e.message)}finally{shellNavigating=false;root.inert=false;logout.disabled=false}
 }
 function updateSidebar(){
   const narrow=matchMedia("(max-width: 900px)").matches;
@@ -389,7 +391,7 @@ function drawCommands(){
   const q=commandInput.value.trim().toLowerCase();commandResults.replaceChildren();for(const d of destinations().filter(x=>(x.label+" "+x.group).toLowerCase().includes(q))){const b=btn(d.label,()=>navigateTo(d),"command-item");b.prepend(shellIcon(d.icon));b.append(el("small",d.group));commandResults.append(b)}
   if(!commandResults.children.length)commandResults.append(el("p","No matching destinations."))
 }
-function openCommands(){if(!currentUser||busy)return;commandInput.value="";drawCommands();if(!command.open)command.showModal();commandInput.focus()}
+function openCommands(){if(!currentUser||busy||shellNavigating)return;commandInput.value="";drawCommands();if(!command.open)command.showModal();commandInput.focus()}
 searchToggle.onclick=openCommands;document.querySelector("#command-close").onclick=()=>command.close();commandInput.oninput=drawCommands;
 commandInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();commandResults.querySelector("button")?.click()}if(e.key==="ArrowDown"){e.preventDefault();commandResults.querySelector("button")?.focus()}});
 commandResults.addEventListener("keydown",e=>{if(!["ArrowDown","ArrowUp"].includes(e.key))return;e.preventDefault();const buttons=[...commandResults.querySelectorAll("button")],i=buttons.indexOf(document.activeElement);if(e.key==="ArrowUp"&&i===0)commandInput.focus();else buttons[Math.max(0,Math.min(buttons.length-1,i+(e.key==="ArrowDown"?1:-1)))]?.focus()});
