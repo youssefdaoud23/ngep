@@ -41,7 +41,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.18.1: early read-only UI5 XML analyzer and limited native draft conversion, before full OpenUI5/runtime work; full CI passed (46162471170).
 - [x] 0.19.0: pinned React/TypeScript/Vite build and first designer island (palette/outline); CI passed (46163132134).
 - [x] 0.20.0: checksum-pinned local OpenUI5 render-only comparison with sandboxed literal control model; full SQLite, PostgreSQL, Docker and browser acceptance passed (46164062329), including parent/API isolation. Preview locale explicitly set to English / en-US. Executable legacy runtime remains deferred. Canvas/properties and Puck evaluation remain follow-ups.
-- [x] 0.21.0 source: generic UI5 ZIP inventory with bounds, file hashes, per-view analysis, manifest counts and script hints; exact Neptune export adapter and full browser/PostgreSQL acceptance pending.
+- [x] 0.21.0 source: generic UI5 ZIP inventory with bounds, file hashes, per-view analysis, manifest counts and script hints; full SQLite, PostgreSQL, Docker and browser CI passed (46167494315); exact Neptune export adapter remains pending.
+- [x] 0.22.0 source: React canvas and component-first inspector grouping, with original canonical commands and runtime sample renderer. Local TypeScript build passed; full browser regression pending. Property controls remain existing DOM implementation.
 - [ ] 0.17 remaining: independent penetration test, production load/soak tests, PostgreSQL disaster recovery rehearsal, dependency inventory/review, external monitoring and actual deployment acceptance.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 
