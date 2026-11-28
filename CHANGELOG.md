@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.26.0 — 2026-11-28
+Saved native workflow definitions, optimistic draft revisions, immutable published graph versions and isolated simulation of drafts/history. Additive SQLite/PostgreSQL tables included in migration and backup verification. No execution or n8n changes.
+
 ## 0.25.0 — 2026-11-28
 Opt-in narrow literal Neptune export conversion with explicit hierarchy, ordered controls, strict attribute/property checks and reviewed unpublished draft creation. Unsupported behavior blocks conversion. Inventory remains read-only by default.
 

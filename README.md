@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.25.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.26.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Saved native workflows (0.26)
+
+Automation → Native workflow lab or Saved workflows. Create and save validated graphs, publish immutable versions, reopen drafts, and inspect or simulate a published version independently of later edits. Save and publication require the current draft revision. Drafts and versions persist in SQLite or PostgreSQL and are included in the existing database migration and backup paths. Publication is explicit and never dispatches a job. The native workflow lab still has no triggers, durable runs, connectors or external actions; existing n8n delivery is independent.
 
 ## Literal Neptune conversion (0.25)
 

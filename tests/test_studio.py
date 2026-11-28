@@ -48,7 +48,9 @@ class StudioTest(unittest.TestCase):
         cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1]/"studio.py")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.addClassCleanup(cls.stop)
-        for _ in range(100):
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            if cls.proc.poll() is not None:raise RuntimeError("Fixture server exited: "+str(cls.proc.returncode))
             try:
                 urllib.request.urlopen(cls.base+"/health",timeout=.2).close()
                 return
@@ -249,6 +251,51 @@ class StudioTest(unittest.TestCase):
         aid=self.request("/api/apps",schema,csrf,201)["id"]
         self.publish("/api/apps/"+aid,csrf)
         self.assertEqual(self.request("/api/apps/"+aid+"/runtime")["schema"]["pages"][0]["children"][0]["operation_id"],oid)
+
+    def test_saved_native_workflow_lifecycle(self):
+        from test_native_workflow import fixture
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        base="/api/automation/workflows"
+        before=self.request("/api/automation/jobs")
+        graph=fixture()
+        self.request(base,{"graph":graph},None,403)
+        created=self.request(base,{"graph":graph},csrf,201)
+        path=base+"/"+created["id"]
+        self.assertEqual(created["draft_revision"],1)
+        self.assertEqual(created["published"],0)
+        self.assertEqual(self.request(path),created)
+        self.assertIn(created["id"],[r["id"] for r in self.request(base)["workflows"]])
+        self.request(path+"/publish",{"expected_revision":1,"confirm":False},csrf,400)
+        first=self.request(path+"/publish",{"expected_revision":1,"confirm":True},csrf)
+        self.assertEqual(first["published"],1)
+        self.assertEqual(first["draft_revision"],2)
+        self.request(path+"/publish",{"expected_revision":1,"confirm":True},csrf,409)
+        changed=fixture();changed["name"]="Changed approval routing";changed["nodes"][1]["right"]["literal"]=2000
+        self.request(path,{"graph":changed,"expected_revision":1},csrf,409)
+        saved=self.request(path,{"graph":changed,"expected_revision":2},csrf)
+        self.assertEqual(saved["draft_revision"],3)
+        self.assertEqual(self.request(path+"/versions?version=1")["graph"],first["graph"])
+        for version,expected in [(1,"manual review"),("draft","automatic")]:
+            r=self.request(path+"/simulate",{"version":version,"inputs":{"amount":1200}},csrf)
+            self.assertEqual(r["output"],{"route":expected})
+            self.assertFalse(r["side_effects"])
+        self.request(path+"/simulate",{"version":2,"inputs":{}},csrf,404)
+        self.request(path+"/simulate",{"version":True,"inputs":{}},csrf,400)
+        second=self.request(path+"/publish",{"expected_revision":3,"confirm":True},csrf)
+        self.assertEqual(second["published"],2)
+        self.assertEqual([r["version"] for r in self.request(path+"/versions")["versions"]],[2,1])
+        self.assertEqual(self.request(path+"/versions?version=1")["graph"],first["graph"])
+        self.assertEqual(before,self.request("/api/automation/jobs"))
+        self.request("/api/admin/users",{"username":"saved-workflow-user","password":"workflow-fixture-password","role":"user"},csrf,201)
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        ucsrf=self.request("/api/login",{"user":"saved-workflow-user","password":"workflow-fixture-password"})["csrf"]
+        self.request(base,expected=403)
+        self.request(path,expected=403)
+        self.request(path+"/versions",expected=403)
+        self.request(path,{"graph":graph,"expected_revision":4},ucsrf,403)
+        self.request(path+"/publish",{"expected_revision":4,"confirm":True},ucsrf,403)
+        self.request(path+"/simulate",{"version":1,"inputs":{}},ucsrf,403)
 
     def test_native_workflow_simulation_boundary(self):
         from test_native_workflow import fixture

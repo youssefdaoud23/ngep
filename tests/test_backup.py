@@ -1,7 +1,8 @@
 import os,tempfile,unittest
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import backup,database,studio,vault
+import backup,database,studio,vault,workflow_store
+from test_native_workflow import fixture
 class BackupTest(unittest.TestCase):
     def test_verified_backup_and_non_destructive_staging(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -12,6 +13,10 @@ class BackupTest(unittest.TestCase):
                 v=vault.Vault(c,key)
                 v.save(c,{},"fixture",{"kind":"compatible","origin":"https://example.com","model":"fixture","token":"backup-secret","credential_action":"replace"})
                 c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",("a","Fixture",'{"name":"Fixture"}'))
+                c.commit()
+                workflow=workflow_store.create(c,fixture());c.commit()
+                published=workflow_store.publish(c,workflow["id"],1);c.commit()
+
                 c.commit()
             finally:c.close()
             before=source.read_bytes();original_key=key.read_bytes()
@@ -24,6 +29,12 @@ class BackupTest(unittest.TestCase):
             self.assertEqual(backup.stage_restore(dest,restored)["status"],"verified")
             with self.assertRaises(FileExistsError):backup.stage_restore(dest,restored)
             self.assertEqual((restored/"master.key").read_bytes(),original_key)
+            restored_db=database.connect(restored/"studio.db")
+            try:
+                self.assertEqual(workflow_store.get(restored_db,workflow["id"]),published)
+                self.assertEqual(workflow_store.snapshot(restored_db,workflow["id"],1)["graph"],published["graph"])
+            finally:restored_db.close()
+
             self.assertEqual(source.read_bytes(),before);self.assertEqual(key.read_bytes(),original_key)
             with (dest/"studio.db").open("ab") as h:h.write(b"tampered")
             with self.assertRaises(ValueError):backup.verify(dest)
