@@ -43,7 +43,7 @@ def safe_address(value):
     # multicast, unspecified, carrier-grade NAT or other reserved ranges.
     return not (a.is_multicast or a.is_unspecified or a.is_link_local or a.is_reserved) and (a.is_global or a.is_loopback or any(a in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
 
-def execute(op,body,origins,tokens):
+def execute(op,body,origins,tokens,timeout=8,deadline=15):
     op=validate_operation(op,origins,tokens)
     method=op["method"]
     if method=="GET" and body is not None: raise ValueError("GET does not accept a body")
@@ -60,9 +60,9 @@ def execute(op,body,origins,tokens):
         ips=list(dict.fromkeys(info[4][0] for info in socket.getaddrinfo(dest.hostname,port,socket.AF_INET,socket.SOCK_STREAM)))
         if not ips or not all(safe_address(ip) for ip in ips): raise ValueError("API destination resolves to a prohibited address")
         if dest.scheme=="https":
-            connection=http.client.HTTPSConnection(dest.hostname,port,timeout=8,context=ssl.create_default_context())
+            connection=http.client.HTTPSConnection(dest.hostname,port,timeout=timeout,context=ssl.create_default_context())
         else:
-            connection=http.client.HTTPConnection(dest.hostname,port,timeout=8)
+            connection=http.client.HTTPConnection(dest.hostname,port,timeout=timeout)
         connection._create_connection=lambda address,timeout=None,source_address=None: socket.create_connection((ips[0],port),timeout,source_address)
         headers={"Accept":"application/json","Accept-Encoding":"identity","Connection":"close"}
         if payload is not None: headers["Content-Type"]="application/json"
@@ -72,7 +72,7 @@ def execute(op,body,origins,tokens):
         # Never follow redirects or expose upstream headers.
         chunks=[]; size=0
         while True:
-            if time.monotonic()-started>15: raise TimeoutError()
+            if time.monotonic()-started>deadline: raise TimeoutError()
             chunk=response.read1(min(16384,MAX_RESPONSE+1-size))
             if not chunk: break
             chunks.append(chunk);size+=len(chunk)

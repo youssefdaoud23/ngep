@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.5.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.6.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -71,6 +71,19 @@ NGEP_N8N_TARGETS_JSON='{"orders":{"url":"https://n8n.example.com/webhook/orders"
 ```
 
 Use active production webhooks reachable from the container. Tokens require HTTPS; existing HTTP endpoints without tokens remain supported. Restart Compose. In App Designer enable Send submissions to n8n, select a target and publish. Submissions and their delivery jobs commit atomically; the single-instance worker sends asynchronously with the same legacy JSON payload (app_id, version, submission_id, values) and stable Idempotency-Key header. No credentials or webhook URLs reach the browser. Automation displays targets, job status and attempt history. Manual retry requires confirmation and is available for failed/uncertain/blocked deliveries, up to ten attempts. HTTP 2xx means webhook accepted, not workflow completion. A timeout, HTTP 5xx/408/429 or interrupted send can mean the workflow already executed; never assume failure means no side effects. Automatic retries are OFF unless the operator declares the target idempotent, in which case at most three attempts are made for uncertain responses. Implement deduplication in n8n before enabling that option, using the stable submission ID or idempotency key. A crash during delivery is always marked uncertain on restart. A changed target URL blocks queued jobs until restored. Old synchronous pending deliveries are marked uncertain, not replayed. No n8n API management, editor embedding, inbound webhook trigger or execution-completion reconciliation yet.
+
+## NGEP AI
+
+Enable a configured Ollama server using these optional .env keys (example LAN address and model, replace with your own):
+
+```ini
+NGEP_AI_OLLAMA_ORIGIN=http://192.168.88.50:11434
+NGEP_AI_OLLAMA_MODEL=qwen3.5:4b
+```
+
+The model must already be installed and support Ollama's JSON mode. Do not expose Ollama publicly. localhost inside the NGEP container is not the host. An optional NGEP_AI_OLLAMA_TOKEN requires HTTPS. For a cloud endpoint compatible with /v1/chat/completions and JSON object mode, set NGEP_AI_CLOUD_ORIGIN (HTTPS, origin only), NGEP_AI_CLOUD_MODEL and NGEP_AI_CLOUD_TOKEN. Provider-specific model/parameter compatibility varies; cloud calls may cost money. Do not store tokens in Git. Both providers are disabled by default; configure one or both and run docker compose up -d.
+
+Open NGEP AI, select a provider, describe a business form, generate a proposal and review its preview. Optionally create a new typed table and automatic field mappings; choose a unique table name. Create reviewed draft saves a new unpublished application and optional table atomically. Publish manually in App Designer. Existing apps are never modified by the AI. The model sees only your prompt and static schema instructions, not your database or credentials. Do not include sensitive records in prompts; cloud prompts require explicit confirmation. A configured Ollama endpoint must be trusted (it might itself forward requests). Model output is strictly validated against an allowlisted component subset; no tool calls, scripts, existing integration references or automatic publication. 10–4000 character prompt, one concurrent generation per process, bounded response size and best-effort extended timeout for local models. Automatic table creation requires 1–30 inputs. The model cannot implement real approval logic, SAP integration or arbitrary business rules yet. CI uses mock providers, not live model inference.
 
 ### Migration from the original installation
 

@@ -11,6 +11,7 @@
 - [x] 0.5 source: NGEP branding, named n8n targets, durable outbox, attempt history and explicit retries; optional bounded automatic retries for idempotent targets.
 - [ ] 0.5 follow-up: n8n management API, inbound triggers and execution completion reconciliation.
 - [ ] 0.7: SAP OData discovery, mock SAP service, read-only business object views; then principal propagation and controlled transactional writes.
-- [ ] 0.6: AI schema generation with validation and human review; Ollama and cloud models.
+- [x] 0.6 source: configured Ollama and compatible cloud provider, validated AI form proposals, human review and atomic draft/table creation.
+- [ ] 0.6 follow-up: real-model acceptance, iterative editing, prompt templates, usage monitoring, richer event model.
 - [ ] Later: version promotion, export/import, environments, Git integration, security hardening.
 - [ ] Later: mobile/PWA, offline synchronization, multi-tenant isolation and enterprise readiness.

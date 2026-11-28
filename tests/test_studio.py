@@ -13,6 +13,12 @@ class MockAPI(BaseHTTPRequestHandler):
         data=self.rfile.read(int(self.headers.get('Content-Length','0')))
         if self.path in ("/workflow","/failure"):
             self.deliveries.append((self.path,self.headers.get("Idempotency-Key"),json.loads(data)))
+        if self.path=="/api/chat":
+            request=json.loads(data); prompt=request["messages"][-1]["content"]
+            proposal={"name":"AI equipment","pages":[{"label":"Request","children":[{"type":"text","label":"Employee","required":True},{"type":"number","label":"Quantity","required":True}]}]}
+            if "unsafe" in prompt: proposal["workflow"]=True
+            reply=json.dumps({"message":{"content":json.dumps(proposal)},"done_reason":"stop"}).encode()
+            self.send_response(200);self.send_header("Content-Length",str(len(reply)));self.end_headers();self.wfile.write(reply);return
         if self.path=="/failure":
             self.send_response(503); self.end_headers(); return
         self.send_response(201); self.end_headers(); self.wfile.write(data)
@@ -30,7 +36,7 @@ class StudioTest(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
         cls.base=f"http://127.0.0.1:{port}"
-        env=dict(os.environ,NGEP_DB=str(Path(cls.tmp.name)/"test.db"),NGEP_ADMIN_USER="admin",NGEP_ADMIN_PASSWORD="test-password-only",PORT=str(port),NGEP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",NGEP_ALLOWED_NETWORKS="192.168.1.0/24",NGEP_API_ALLOWED_ORIGINS=cls.mock_origin,NGEP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
+        env=dict(os.environ,NGEP_DB=str(Path(cls.tmp.name)/"test.db"),NGEP_ADMIN_USER="admin",NGEP_ADMIN_PASSWORD="test-password-only",PORT=str(port),NGEP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",NGEP_ALLOWED_NETWORKS="192.168.1.0/24",NGEP_AI_OLLAMA_ORIGIN=cls.mock_origin,NGEP_AI_OLLAMA_MODEL="fixture-model",NGEP_AI_CLOUD_ORIGIN="",NGEP_AI_CLOUD_MODEL="",NGEP_AI_CLOUD_TOKEN="",NGEP_API_ALLOWED_ORIGINS=cls.mock_origin,NGEP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
         cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1]/"studio.py")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.addClassCleanup(cls.stop)
@@ -264,5 +270,36 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(len(calls),2)
         self.assertEqual(calls[0],calls[1])
         self.assertEqual(len(self.request(job)["history"]),2)
+
+    def test_ai_application_generation(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.request("/api/ai/config",expected=401)
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        self.assertEqual(self.request("/api/ai/config")[0]["model"],"fixture-model")
+        body={"provider":"ollama","prompt":"Create an equipment request"}
+        self.request("/api/ai/generate",body,expected=403)
+        before=len(self.request("/api/apps"));tables=len(self.request("/api/tables"))
+        self.request("/api/ai/generate",{"provider":"unknown","prompt":body["prompt"]},csrf,400)
+        self.request("/api/ai/generate",{**body,"prompt":"Generate unsafe workflow"},csrf,400)
+        result=self.request("/api/ai/generate",body,csrf)
+        schema=result["schema"]
+        self.assertEqual(len(self.request("/api/apps")),before)
+        self.assertEqual(len(self.request("/api/tables")),tables)
+        self.assertFalse(schema["workflow"])
+        self.assertEqual(len(result["columns"]),2)
+        create={"schema":schema,"create_table":True,"table_name":"AI equipment records"}
+        self.request("/api/ai/create",create,csrf,400)
+        self.request("/api/ai/create",{**create,"confirm":True,"schema":{**schema,"workflow":True}},csrf,400)
+        r=self.request("/api/ai/create",{**create,"confirm":True},csrf,201)
+        self.request("/api/ai/create",{**create,"confirm":True},csrf,409)
+        self.assertEqual(len(self.request("/api/apps")),before+1)
+        self.assertEqual(len(self.request("/api/tables")),tables+1)
+        p="/api/apps/"+r["id"]
+        self.request(p+"/runtime",expected=409)
+        self.request(p+"/publish",{},csrf)
+        children=schema["pages"][0]["children"]
+        s=self.request(p+"/submit",{"version":1,"values":{children[0]["id"]:"Alice",children[1]["id"]:3}},csrf,201)
+        self.assertIsNotNone(s["record_id"])
+        self.assertEqual(self.request("/api/tables/"+r["table_id"]+"/records")["records"][0]["values"],{"employee":"Alice","quantity":3})
 
 if __name__=="__main__": unittest.main()

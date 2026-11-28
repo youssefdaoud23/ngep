@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.0 — 2026-11-28
+NGEP AI workspace: configured Ollama and compatible HTTPS cloud models, JSON form generation, strict proposal validation, human review and optional atomic database/table bindings. No automatic publication or external actions. Previous v0.5.1 API, Docker and full browser regression suite passed. Both AI providers disabled by default; existing NGEP volume and LAN settings unchanged.
+
 ## 0.5.1 — 2026-11-28
 Complete NGEP naming across environment, session cookie, drag/drop identifiers, Compose project and data volume. Added a guarded legacy-container migration tool. Existing installations must migrate configuration and volume before starting; fresh installations use the new names directly. No schema change.
 

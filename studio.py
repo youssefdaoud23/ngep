@@ -6,6 +6,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from contextlib import contextmanager
 import api_designer
 import automation
+import ai_builder
 
 DB = os.getenv("NGEP_DB", "studio.db")
 USER = os.getenv("NGEP_ADMIN_USER", "admin")
@@ -17,6 +18,7 @@ WEB = Path(__file__).parent / "web"
 try:
     API_ORIGINS, API_TOKENS = api_designer.config()
     WORKFLOW_TARGETS = automation.configure()
+    AI_PROVIDERS = ai_builder.config()
 except ValueError as exc:
     raise SystemExit("Invalid integration configuration: "+str(exc))
 SESSIONS, ATTEMPTS = {}, {}
@@ -401,6 +403,45 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and path=="/api/logout":
             with LOCK: SESSIONS.pop(sid,None)
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if method=="GET" and path=="/api/ai/config":
+            return self.respond(200,ai_builder.public_config(AI_PROVIDERS))
+        if method=="POST" and path=="/api/ai/generate":
+            body=self.body()
+            provider=body.get("provider")
+            if not isinstance(provider,str) or provider not in AI_PROVIDERS: raise ValueError("Select a configured AI provider")
+            if provider=="cloud" and body.get("confirm_external") is not True: raise ValueError("Confirm sending the prompt to the external AI provider")
+            schema=ai_builder.generate(AI_PROVIDERS[provider],body.get("prompt"),validate_schema)
+            fields=list(input_fields(schema))
+            if not fields: raise ValueError("Generated application has no input components")
+            columns=[]
+            if len(fields)<=30: columns,_=ai_builder.table_plan(schema,fields)
+            return self.respond(200,{"schema":schema,"columns":columns,"provider":provider,"model":AI_PROVIDERS[provider]["model"]})
+        if method=="POST" and path=="/api/ai/create":
+            body=self.body()
+            if body.get("confirm") is not True: raise ValueError("Review and confirm the draft before creating")
+            schema=validate_schema(body.get("schema"))
+            if "pages" not in schema or schema.get("workflow") or "data_binding" in schema or "workflow_target" in schema or any(n["type"] not in ai_builder.ALLOWED for n in all_nodes(schema)):
+                raise ValueError("AI draft cannot reference existing integrations or execute workflows")
+            fields=list(input_fields(schema))
+            if not fields: raise ValueError("Application must contain an input")
+            ident=secrets.token_hex(12);table_id=None
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                if body.get("create_table") is True:
+                    if c.execute("SELECT count(*) FROM data_tables").fetchone()[0]>=100: raise ValueError("Maximum 100 tables")
+                    columns,mapping=ai_builder.table_plan(schema,fields)
+                    name,columns=validate_table({"name":body.get("table_name"),"columns":columns})
+                    if c.execute("SELECT 1 FROM data_tables WHERE name=?",(name,)).fetchone(): return self.respond(409,{"error":"Table name already exists; choose another"})
+                    table_id=secrets.token_hex(12)
+                    c.execute("INSERT INTO data_tables(id,name,columns_json) VALUES(?,?,?)",(table_id,name,json.dumps(columns)))
+                    schema["data_binding"]={"table_id":table_id,"mapping":mapping}
+                    if sum(1 for _ in all_nodes(schema))<MAX_NODES:
+                        schema["pages"][-1]["children"].append({"id":secrets.token_hex(12),"type":"data_table","label":"Saved records","required":False,"table_id":table_id})
+                    schema=validate_schema(schema)
+                check_bindings(c,schema)
+                c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",(ident,schema["name"],json.dumps(schema)))
+                c.commit()
+            return self.respond(201,{"id":ident,"table_id":table_id})
         if method=="GET" and path=="/api/connections/config":
             return self.respond(200,{"origins":API_ORIGINS,"token_aliases":sorted(API_TOKENS)})
         if path=="/api/connections":
