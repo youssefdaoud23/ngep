@@ -9,8 +9,8 @@ An independent, self-hosted low-code application studio. Version 0.5.0 is a **pr
 Requirements: Docker Engine and Compose v2. On your server:
 
 ```sh
-git clone https://github.com/youssefdaoud23/dxp-studio.git
-cd dxp-studio
+git clone https://github.com/youssefdaoud23/ngep.git
+cd ngep
 cp .env.example .env
 nano .env
 docker compose up -d --build
@@ -74,7 +74,7 @@ Use active production webhooks reachable from the container. Tokens require HTTP
 
 ### Rename compatibility
 
-The product and Docker image are now NGEP Studio (ngep-studio:local). Existing DXP_* environment keys, dxp-data volume key, SQLite location, service name studio and existing Compose project remain unchanged deliberately. Keep the existing checkout directory and Compose project name; renaming the directory without preserving the project name would create a new volume. The GitHub repository slug remains dxp-studio until its owner renames it in GitHub Settings; the existing clone can continue pulling. After the repository rename, update its origin to the new URL, but do not rename the local directory. No separate installation is required.
+The product and Docker image are now NGEP Studio (ngep-studio:local). Existing DXP_* environment keys, dxp-data volume key, SQLite location, service name studio and existing Compose project remain unchanged deliberately. The canonical GitHub repository is now https://github.com/youssefdaoud23/ngep. Existing clones can update their remote with `git remote set-url origin https://github.com/youssefdaoud23/ngep.git`. Fresh installs can use the default Compose project `ngep`. To move an existing installation from the dxp-studio directory to ngep without losing data, stop it with `docker compose down` (never `-v`), preserve its `.env` and named volume, then set `COMPOSE_PROJECT_NAME` in the new checkout's `.env` to the original project name (normally `dxp-studio`). This keeps the existing `dxp-studio_dxp-data` volume attached. Verify the original project and volume names before migrating. No separate database installation is required.
 
 ## Update and backup
 
