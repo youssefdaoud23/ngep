@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.26.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.27.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Visual native workflow editor (0.27)
+
+The workflow lab now includes a React graph canvas with automatic layout, connected start/assignment/decision/finish nodes, selected-node properties, explicit branch targets, insertion and removal controls, and trace highlights. Visual edits update the same canonical JSON definition used by save, publish and simulation. Unsupported graph shapes remain editable only in the JSON pane; no hidden conversion or field dropping. Published history is read-only. No arbitrary code, persisted layout coordinates, trigger or external execution yet.
 
 ## Saved native workflows (0.26)
 

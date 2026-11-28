@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.27.0 — 2026-11-28
+React native workflow graph canvas, automatic layout, accessible node/edge editing, typed property inspector, simulation trace highlighting and canonical JSON synchronization. No new dependencies, database changes or external execution.
+
 ## 0.26.0 — 2026-11-28
 Saved native workflow definitions, optimistic draft revisions, immutable published graph versions and isolated simulation of drafts/history. Additive SQLite/PostgreSQL tables included in migration and backup verification. No execution or n8n changes.
 

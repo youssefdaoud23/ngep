@@ -44,7 +44,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.21.0 source: generic UI5 ZIP inventory with bounds, file hashes, per-view analysis, manifest counts and script hints; full SQLite, PostgreSQL, Docker and browser CI passed (46167494315); exact Neptune export adapter remains pending.
 - [x] 0.22.0 source: React canvas and component-first inspector grouping, with original canonical commands and runtime sample renderer. Local TypeScript build and full SQLite, PostgreSQL, Docker, browser CI passed (46174229929); nested drag/drop, reorder and undo/redo verified. Property controls remain existing DOM implementation.
 - [x] 0.22.1 source: audit hardening of ingress, dashboard submission and binding IDs; build context and backup/version docs. See AUDIT-2026-11-28.md. Full CI passed (46176025940); merged to main.
-- [x] 0.26.0 source: saved native definitions and immutable publication, API/library/editor/history and database migration/restore coverage; full CI pending.
+- [x] 0.27.0 source: React native workflow visual editor and trace highlighting; full CI pending.
+- [x] 0.26.0 source: saved native definitions and immutable publication, API/library/editor/history and database migration/restore coverage; full CI passed (46182262824), merged.
 - [x] 0.25.0 source: restricted opt-in literal Neptune conversion, synthetic tests and complex-reference rejection; full CI passed (46180099497), merged.
 - [x] 0.24.1 source: observed Neptune export inventory; two actual tutorial references verified; dedicated upload/API and full CI passed (46179650892); merged.
 - [x] 0.24.0 source: native bounded workflow simulator and authenticated lab; graph persistence, visual designer, durable execution and external actions remain open. Full SQLite, PostgreSQL, Docker and browser CI passed (46178273412); merged to main.

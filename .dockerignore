@@ -43,6 +43,7 @@ web/**
 !frontend/tsconfig.json
 !frontend/vite.config.mjs
 !frontend/src/designer.tsx
+!frontend/src/workflow.tsx
 !tools/build_ui5.py
 !web/index.html
 !web/offline.js
