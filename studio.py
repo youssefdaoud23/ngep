@@ -24,6 +24,7 @@ import diagnostics
 import migration_analyzer
 import migration_bundle
 import ui5_assets
+import request_json
 DEMO_SERVICE=None
 
 DB = os.getenv("NGEP_DB", "studio.db")
@@ -127,6 +128,7 @@ def initialize():
 
 
 def validate_schema(value):
+    request_json.validate_tree(value)
     if not isinstance(value, dict): raise ValueError("Invalid schema")
     name = value.get("name")
     if not isinstance(name,str) or not name.strip() or len(name)>100: raise ValueError("Name must be 1–100 characters")
@@ -552,9 +554,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def body(self):
         if self.headers.get_content_type()!="application/json": raise ValueError("Expected JSON")
-        n=int(self.headers.get("Content-Length","0"))
+        lengths=self.headers.get_all("Content-Length",[])
+        if len(lengths)!=1 or self.headers.get("Transfer-Encoding") is not None or not re.fullmatch(r"[0-9]{1,6}",lengths[0]):raise ValueError("Invalid request framing")
+        n=int(lengths[0])
         if not 0<n<=262144: raise ValueError("Invalid body size")
-        v=json.loads(self.rfile.read(n),parse_constant=lambda x: (_ for _ in ()).throw(ValueError("Invalid number")))
+        raw=self.rfile.read(n)
+        if len(raw)!=n:raise ValueError("Incomplete request body")
+        v=request_json.loads(raw)
         if not isinstance(v,dict): raise ValueError("Expected object")
         return v
 
@@ -1179,7 +1185,7 @@ class Handler(BaseHTTPRequestHandler):
                 rid,digest,replayed=offline_sync.request(c,self.actor["id"],ident,b)
                 if replayed is not None:return self.respond(200,replayed)
                 if type(b.get("version")) is not int or b["version"]!=version or latest!=version: return self.respond(409,{"error":"Published version changed; reopen runtime"})
-                if not list(input_fields(schema)) and any(n["type"] in ("sap_result","live_metric","bar_chart") for n in all_nodes(schema)):
+                if not list(input_fields(schema)) and any(n["type"] in ("sap_result","api_result","data_table","live_metric","bar_chart") for n in all_nodes(schema)):
                     return self.respond(400,{"error":"Read-only data views cannot submit records"})
                 values=validate_values(schema,b.get("values"))
                 record_id=None

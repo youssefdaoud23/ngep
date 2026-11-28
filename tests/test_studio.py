@@ -727,6 +727,33 @@ class StudioTest(unittest.TestCase):
         self.request("/api/migration/analyze",payload,ucsrf,403)
         self.request("/api/migration/create",create,ucsrf,403)
 
+    def test_json_ingress_rejects_ambiguous_and_nonportable_requests(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        before=len(self.request("/api/apps"))
+        for raw in (b'{"name":"first","name":"second","fields":[]}', b'{"name":"bad","fields":[],"extra":1e999}', b'{"name":"bad\\u0000","fields":[]}', b'{"name":"bad\\ud800","fields":[]}', b'{"name":"bad","fields":[],"extra":'+b'['*70+b'0'+b']'*70+b'}', b'{"name":"bad","fields":[],"extra":NaN}', b'{"name":"\xff","fields":[]}'):
+            with self.subTest(raw=raw[:80]):
+                req=urllib.request.Request(self.base+"/api/apps",data=raw,headers={"Content-Type":"application/json","X-CSRF-Token":csrf})
+                with self.assertRaises(urllib.error.HTTPError) as error:self.client.open(req,timeout=5)
+                with error.exception as response:
+                    self.assertEqual(response.code,400);self.assertIn("error",json.load(response))
+        self.assertEqual(len(self.request("/api/apps")),before)
+        self.request("/api/apps",{"name":"Valid Unicode 😀","fields":[]},csrf,201)
+        self.assertEqual(len(self.request("/api/apps")),before+1)
+
+    def test_read_only_data_dashboard_cannot_submit(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        tid=self.request("/api/tables",{"name":"Read-only dashboard fixture","columns":[{"key":"name","label":"Name","type":"text"}]},csrf,201)["id"]
+        oid=self.request("/api/connections",{"name":"Read-only dashboard API fixture","origin":self.mock_origin,"method":"GET","path":"/echo"},csrf,201)["id"]
+        for widget in ({"id":"w","type":"data_table","label":"Grid","table_id":tid},{"id":"w","type":"api_result","label":"API","operation_id":oid}):
+            schema={"name":"Read-only "+widget["type"],"schema_version":2,"workflow":True,"workflow_target":"test","pages":[{"id":"p","label":"Page","children":[widget]}]}
+            aid=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+aid
+            self.publish(p,csrf)
+            self.request(p+"/widget",{"version":1,"node_id":"w"},csrf)
+            self.request(p+"/submit",{"version":1,"values":{}},csrf,400)
+            self.assertEqual(self.request(p+"/submissions"),[])
+
     def test_zip_migration_inventory_read_only(self):
         from test_migration_bundle import bundle, VIEW
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))

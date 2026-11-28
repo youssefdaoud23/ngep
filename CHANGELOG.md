@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.22.1 — 2026-11-28
+Audit hardening: strict JSON ingress, read-only data-dashboard submission guard, prototype-safe binding keys, explicit Docker build context, paired backup documentation and version/cache correction. No schema or volume migration.
+
 ## 0.22.0 — 2026-11-28
 React canvas for nested controls, immediate inert sample updates, accessible reordering, existing drag/drop command bridge and component-first inspector grouping. Canonical schema, server and runtime unchanged. Source-only fallback retained.
 
