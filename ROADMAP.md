@@ -44,7 +44,7 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.21.0 source: generic UI5 ZIP inventory with bounds, file hashes, per-view analysis, manifest counts and script hints; full SQLite, PostgreSQL, Docker and browser CI passed (46167494315); exact Neptune export adapter remains pending.
 - [x] 0.22.0 source: React canvas and component-first inspector grouping, with original canonical commands and runtime sample renderer. Local TypeScript build and full SQLite, PostgreSQL, Docker, browser CI passed (46174229929); nested drag/drop, reorder and undo/redo verified. Property controls remain existing DOM implementation.
 - [x] 0.22.1 source: audit hardening of ingress, dashboard submission and binding IDs; build context and backup/version docs. See AUDIT-2026-11-28.md. Full CI passed (46176025940); merged to main.
-- [x] 0.28.0 source: durable pure workflow runs and independent sample library; full CI pending.
+- [x] 0.28.0 source: durable pure workflow runs and independent sample library; full CI passed (46184416169), merged.
 - [x] 0.27.0 source: React native workflow visual editor and trace highlighting; full CI passed (46183128306), merged.
 - [x] 0.26.0 source: saved native definitions and immutable publication, API/library/editor/history and database migration/restore coverage; full CI passed (46182262824), merged.
 - [x] 0.25.0 source: restricted opt-in literal Neptune conversion, synthetic tests and complex-reference rejection; full CI passed (46180099497), merged.
@@ -88,7 +88,7 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - SAP: real service compatibility, transactional test cases and SAP authorization mapping. Native ABAP/Fiori coverage remains a separate research track.
 - Packaging: license selection and third-party license inventory, template catalog and marketplace only after governance.
 
-## Current milestone: v0.28 — durable native workflow runs
+## Current milestone: v0.29 — professional application designer and sample usability
 
 Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance passed for the initial role boundary. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault added in 0.8.2; TLS and offline master-key rotation in 0.8.3. OIDC foundation added in 0.8.4. Real IdP acceptance, provider logout synchronization and stronger audit/revocation tests remain.
 

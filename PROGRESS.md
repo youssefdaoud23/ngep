@@ -4,7 +4,8 @@ Updated 2026-11-28 (Europe/Prague). Canonical repository: https://github.com/you
 
 ## Verified baseline
 
-- Current implementation: v0.27.0; merge commit 0f48077dcdf907e55070ec1e9bd507907fd87758. Documentation may advance main beyond that commit; verify the current remote head.
+- Current implementation: v0.28.0; merge commit f87ac359aedfad1f61f4ecedd93e92c8cb599734. Documentation may advance main beyond that commit; verify the current remote head.
+- v0.28.0 durable pure native runs and sample library: PR 11, CI 46184416169 passed (SQLite, PostgreSQL, Docker and browser). Local suite: 78 tests, 76 passed, 2 skipped, 0 failed. Published-version runs, actor/request deduplication, atomic trace receipts and bounded restart recovery accepted. Four explicit independent synthetic samples: purchase request, inventory dashboard, approval routing and incident routing. API test verified inventory total 190 to 200 after submission; browser verified sample creation, live dashboard and durable workflow receipt.
 - v0.23.1 migration review hardening: PR 5, CI 46177877177 passed, merged.
 - v0.24.0 native bounded workflow simulation: PR 6, CI 46178273412 passed, merged.
 - v0.24.1 Neptune export inventory: PR 7, merge 415ee104d2c1687e6597eb584ff92e85128a67f5, CI 46179650892 passed (including targeted upload/API and browser tests).
@@ -18,8 +19,8 @@ Updated 2026-11-28 (Europe/Prague). Canonical repository: https://github.com/you
 
 ## Exact continuation
 
-1. Start v0.28 pure durable runs from current main. Follow the explicit sequence in [WORKFLOW-DESIGN.md](WORKFLOW-DESIGN.md), including idempotency, pinned published versions, recovery and database tests. Do not repeat v0.26 persistence, v0.27 visual editing or the completed migration work.
-2. Continue native triggers and explicit integration capabilities only after the pure-run acceptance gate. Keep existing n8n delivery independent.
+1. Continue v0.29 professional application designer and sample usability. Improve the React property inspector, preview and reusable components without changing the canonical schema contract. Expand samples only when they demonstrate genuinely implemented behavior; see [SAMPLES.md](SAMPLES.md).
+2. Continue native automation after v0.28 pure-run acceptance: published app bindings, explicit triggers, scheduling and capability-limited external actions in separately tested increments. Do not treat pure-run recovery as external exactly-once delivery. Add data retention and granular run authorization before production. Keep existing n8n delivery independent.
 3. Continue Neptune migration in parallel, starting with authorized simple real .planet9 export plus behavior observations; expand literal properties, binding/event adapters and unsupported controls with explicit acceptance gates. Complex tutorial remains a blocker fixture, not a migrated app.
 4. Continue professional React designer, security hardening and live integration acceptance per ROADMAP.md.
 

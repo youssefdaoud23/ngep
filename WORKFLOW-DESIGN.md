@@ -14,10 +14,10 @@ The existing native_workflow.py validator/interpreter is pure, deterministic and
 ## 0.27 — graph editor (accepted; PR 10 / CI 46183128306)
 Build visual node and branch-edge editing on the same graph format, not another workflow schema. Maintain keyboard navigation, accessible connection editing, node palette, validation/error feedback, deterministic graph round-trip, and simulation trace highlighting. Start with existing four node types and no third-party runtime dependencies until justified.
 
-## 0.28 — durable execution
+## 0.28 — durable execution (pure manual runs accepted; PR 11 / CI 46184416169)
 Separate version-pinned run queue, immutable inputs, bounded step receipts, unique idempotency key and terminal state. Reserve runs transactionally, claim under a lock, and distinguish safe retry from uncertain external effects. Pure graphs first; durable execution does not imply exactly-once third-party effects. Require explicit published-app binding and authorization before submission triggers. Add explicit approved integration capabilities, scheduling and inbound hooks only after separate threat-model and failure/recovery acceptance. No arbitrary code, generic network access or credential exposure.
 
-### 0.28 implementation sequence (after graph editor acceptance)
+### 0.28 implementation sequence (implemented; external actions remain separate)
 
 First durable run scope is pure published graphs, manually queued by trusted developers/admins. Do not expose triggers, app bindings, scheduling, HTTP or SAP actions in the initial release.
 
