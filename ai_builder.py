@@ -67,7 +67,7 @@ def generate(provider,prompt,validate_schema):
         messages=[{"role":"system","content":SYSTEM},{"role":"user","content":prompt.strip()}]
         data={"model":provider["model"],"messages":messages,"stream":False}
         if provider["kind"]=="ollama":
-            path="/api/chat";data.update(format="json",options={"num_predict":4096})
+            path="/api/chat";data.update(format="json",think=False,options={"num_predict":4096,"num_ctx":8192})
         else:
             path="/v1/chat/completions";data.update(response_format={"type":"json_object"},max_completion_tokens=4096)
         op={"name":"AI generation","origin":provider["origin"],"method":"POST","path":path,"token_alias":"ai" if provider["token"] else ""}
