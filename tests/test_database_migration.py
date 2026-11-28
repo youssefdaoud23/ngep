@@ -1,7 +1,8 @@
 import hashlib,json,os,sqlite3,subprocess,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-import database,vault,migrate_database,studio,workflow_store
+import database,vault,migrate_database,studio,workflow_store,workflow_runs
+import native_workflow
 from test_native_workflow import fixture
 
 @unittest.skipUnless(os.getenv("NGEP_TEST_DATABASE_URL"),"PostgreSQL integration fixture required")
@@ -31,6 +32,11 @@ class MigrationTest(unittest.TestCase):
                 c.commit()
                 workflow=workflow_store.create(c,fixture());c.commit()
                 published=workflow_store.publish(c,workflow["id"],1);c.commit()
+                run,_=workflow_runs.reserve(c,workflow["id"],1,"root","d"*32,{"amount":1200});c.commit()
+                claimed=workflow_runs.claim(c);c.commit()
+                workflow_runs.finish(c,claimed,native_workflow.simulate(claimed["graph"],{"amount":1200}));c.commit()
+                receipt=workflow_runs.detail(c,run["id"])
+
 
                 c.execute("INSERT INTO sap_write_receipts(id,actor,service,entity,operation,request_hash,status) VALUES(?,?,?,?,?,?,?)",("receipt","root","ngep-demo","Materials","create","fixture","succeeded"))
                 c.execute("INSERT INTO users(id,username,password_hash,role) VALUES(?,?,?,?)",("u","member","fixture","user"))
@@ -51,12 +57,13 @@ class MigrationTest(unittest.TestCase):
                 with database.maintenance_guard(src,dsn,schema):
                     report=migrate_database.migrate(src,pg,key)
                 self.assertEqual({r["table"] for r in report},set(migrate_database.TABLES))
-                self.assertTrue(all(r["rows"]==(2 if r["table"] in ("data_tables","data_records") else 1) for r in report))
+                self.assertTrue(all(r["rows"]==(4 if r["table"]=="native_workflow_run_steps" else 2 if r["table"] in ("data_tables","data_records") else 1) for r in report))
                 pg.ensure_ready()
                 self.assertEqual(database.read_marker(src)["phase"],"active")
                 with self.assertRaises(RuntimeError):database.require_sqlite(src)
                 self.assertEqual(pg.execute("SELECT draft_revision FROM apps WHERE id=?",("a",)).fetchone()[0],7)
                 self.assertEqual(workflow_store.get(pg,workflow["id"]),published)
+                self.assertEqual(workflow_runs.detail(pg,run["id"]),receipt)
                 self.assertEqual(workflow_store.simulate(pg,workflow["id"],1,{"amount":1200})["output"],{"route":"manual review"})
 
                 self.assertEqual(pg.execute("SELECT 1 FROM data_tables WHERE name=?",("inventory",)).fetchone()[0],1)

@@ -15,6 +15,8 @@ web/**
 !automation.py
 !native_workflow.py
 !workflow_store.py
+!workflow_runs.py
+!samples.py
 !ai_builder.py
 !sap_connector.py
 !identity.py

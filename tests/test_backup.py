@@ -1,7 +1,8 @@
 import os,tempfile,unittest
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import backup,database,studio,vault,workflow_store
+import backup,database,studio,vault,workflow_store,workflow_runs
+import native_workflow
 from test_native_workflow import fixture
 class BackupTest(unittest.TestCase):
     def test_verified_backup_and_non_destructive_staging(self):
@@ -16,6 +17,11 @@ class BackupTest(unittest.TestCase):
                 c.commit()
                 workflow=workflow_store.create(c,fixture());c.commit()
                 published=workflow_store.publish(c,workflow["id"],1);c.commit()
+                run,_=workflow_runs.reserve(c,workflow["id"],1,"root","d"*32,{"amount":1200});c.commit()
+                claimed=workflow_runs.claim(c);c.commit()
+                workflow_runs.finish(c,claimed,native_workflow.simulate(claimed["graph"],{"amount":1200}));c.commit()
+                receipt=workflow_runs.detail(c,run["id"])
+
 
                 c.commit()
             finally:c.close()
@@ -32,6 +38,7 @@ class BackupTest(unittest.TestCase):
             restored_db=database.connect(restored/"studio.db")
             try:
                 self.assertEqual(workflow_store.get(restored_db,workflow["id"]),published)
+                self.assertEqual(workflow_runs.detail(restored_db,run["id"]),receipt)
                 self.assertEqual(workflow_store.snapshot(restored_db,workflow["id"],1)["graph"],published["graph"])
             finally:restored_db.close()
 

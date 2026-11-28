@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.27.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.28.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,14 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Durable native runs and sample library (0.28)
+
+From Automation → Saved workflows, publish a validated workflow version, supply synthetic test input and choose Queue published run. The separate native worker evaluates the pinned version and records its result and ordered steps. Native run history exposes durable receipts. Identical actor-scoped request IDs return the existing run; conflicting reuse is rejected. Interrupted pure runs can recover at startup, with at most three claims. No external actions, automatic trigger, scheduler, or SAP/n8n dispatch is implemented by this engine.
+
+From Applications → Sample library, create independent drafts for Purchase request, Inventory dashboard, Approval routing or Incident routing. Inventory includes six synthetic records in a new local table (190 units); submit ten additional units to see 200. Samples do not publish or run automatically. Inspect, edit, preview and explicitly publish a copy before using its runtime. Use synthetic data only.
+
+Run inputs and outputs are stored locally. Trusted developers/admins share access to this private lab's execution history. Retention, per-run authorization and encryption of arbitrary business input are production gates, not provided guarantees. Do not enter credentials or confidential data in test inputs.
 
 ## Visual native workflow editor (0.27)
 

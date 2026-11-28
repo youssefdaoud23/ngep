@@ -282,6 +282,33 @@ class StudioTest(unittest.TestCase):
             self.assertFalse(r["side_effects"])
         self.request(path+"/simulate",{"version":2,"inputs":{}},csrf,404)
         self.request(path+"/simulate",{"version":True,"inputs":{}},csrf,400)
+        payload={"version":1,"inputs":{"amount":1200},"request_id":"c"*32,"confirm":True}
+        self.request(path+"/runs",payload,None,403)
+        self.request(path+"/runs",{**payload,"version":2},csrf,404)
+        self.request(path+"/runs",{**payload,"confirm":False},csrf,400)
+        run=self.request(path+"/runs",payload,csrf,201)
+        self.assertEqual(self.request(path+"/runs",payload,csrf)["id"],run["id"])
+        self.request(path+"/runs",{**payload,"inputs":{"amount":1}},csrf,409)
+        endpoint="/api/automation/runs/"+run["id"]
+        for _ in range(50):
+            detail=self.request(endpoint)
+            if detail["status"] in ("completed","failed"):break
+            time.sleep(.1)
+        self.assertEqual(detail["status"],"completed")
+        self.assertEqual(detail["result"]["output"],{"route":"manual review"})
+        self.assertEqual(len(detail["trace"]),4)
+        self.assertIn(run["id"],[r["id"] for r in self.request("/api/automation/runs")["runs"]])
+        catalog=self.request("/api/samples")
+        self.assertEqual(len(catalog),4)
+        self.request("/api/samples",{"sample":"purchase-request","confirm":False},csrf,400)
+        inv=self.request("/api/samples",{"sample":"inventory-dashboard","confirm":True},csrf,201)
+        ip="/api/apps/"+inv["id"]
+        self.assertEqual(self.request(ip)["published"],0)
+        self.publish(ip,csrf)
+        metric={"version":1,"node_id":"total"}
+        self.assertEqual(self.request(ip+"/widget",metric,csrf)["value"],190)
+        self.request(ip+"/submit",{"version":1,"values":{"item":"Demo mouse","category":"Hardware","quantity":10}},csrf,201)
+        self.assertEqual(self.request(ip+"/widget",metric,csrf)["value"],200)
         second=self.request(path+"/publish",{"expected_revision":3,"confirm":True},csrf)
         self.assertEqual(second["published"],2)
         self.assertEqual([r["version"] for r in self.request(path+"/versions")["versions"]],[2,1])
@@ -296,6 +323,11 @@ class StudioTest(unittest.TestCase):
         self.request(path,{"graph":graph,"expected_revision":4},ucsrf,403)
         self.request(path+"/publish",{"expected_revision":4,"confirm":True},ucsrf,403)
         self.request(path+"/simulate",{"version":1,"inputs":{}},ucsrf,403)
+        self.request(endpoint,expected=403)
+        self.request(path+"/runs",payload,ucsrf,403)
+        self.request("/api/samples",expected=403)
+        self.request("/api/samples",{"sample":"purchase-request","confirm":True},ucsrf,403)
+
 
     def test_native_workflow_simulation_boundary(self):
         from test_native_workflow import fixture

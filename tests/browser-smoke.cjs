@@ -467,6 +467,38 @@ const assert=require('node:assert/strict');
     await page.getByText('"route": "manual review"',{exact:false}).waitFor();
 
     await page.getByRole('link',{name:'Applications',exact:true}).click();
+    await page.getByRole('button',{name:'Sample library',exact:true}).click();
+    await page.getByRole('heading',{name:'Sample library',exact:true}).waitFor();
+    const sampleCard=page.locator('.appcard').filter({has:page.getByRole('heading',{name:'Approval routing',exact:true})});
+    page.once('dialog',d=>d.accept());
+    await sampleCard.getByRole('button',{name:'Create sample',exact:true}).click();
+    await page.getByRole('heading',{name:'Workflow lab',exact:true}).waitFor();
+    assert.equal(JSON.parse(await page.getByLabel('Test input JSON',{exact:true}).inputValue()).amount,1200);
+    page.once('dialog',d=>d.accept());
+    await page.getByRole('button',{name:'Publish workflow',exact:true}).click();
+    await page.getByText('Published workflow v1',{exact:true}).waitFor();
+    page.once('dialog',d=>d.accept());
+    await page.getByRole('button',{name:'Queue published run',exact:true}).click();
+    await page.getByRole('button',{name:'Inspect execution receipt',exact:true}).click();
+    await page.getByRole('heading',{name:'Native execution receipt',exact:true}).waitFor();
+    for(let i=0;i<20;i++){
+      if(await page.getByRole('heading',{name:'Execution steps',exact:true}).count())break;
+      await page.waitForTimeout(250);
+      await page.getByRole('button',{name:'Refresh run',exact:true}).click();
+    }
+    await page.getByRole('heading',{name:'Execution steps',exact:true}).waitFor();
+    await page.getByText('"route": "manual review"',{exact:false}).waitFor();
+    await page.getByRole('link',{name:'Applications',exact:true}).click();
+    await page.getByRole('button',{name:'Sample library',exact:true}).click();
+    const inventoryCard=page.locator('.appcard').filter({has:page.getByRole('heading',{name:'Inventory dashboard',exact:true})});
+    page.once('dialog',d=>d.accept());
+    await inventoryCard.getByRole('button',{name:'Create sample',exact:true}).click();
+    await page.getByRole('heading',{name:'Demo · Inventory dashboard',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Publish',exact:true}).click();
+    await page.getByText('Published v1',{exact:true}).first().waitFor();
+    await page.getByRole('button',{name:'Run',exact:true}).click();
+    await page.locator('body[data-screen="runtime"]').getByText('190',{exact:true}).waitFor();
+    await page.getByRole('link',{name:'Applications',exact:true}).click();
     await page.getByRole('button',{name:'Administration',exact:true}).click();
     await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
     await page.getByRole('heading',{name:'System diagnostics',exact:true}).waitFor();
