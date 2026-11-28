@@ -3,8 +3,9 @@ const assert=require('node:assert/strict');
 (async()=>{
   const browser=await chromium.launch({headless:true});
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
-  const errors=[];
+  const errors=[],previewConsole=[];
   page.on('pageerror',e=>errors.push(String(e)));
+  page.on('console',msg=>{if(msg.type()==='error'&&previewConsole.length<30)previewConsole.push(msg.text().slice(0,500))});
   try{
     await page.goto('http://127.0.0.1:8099');
     await page.getByLabel('Username').fill('admin');
@@ -366,6 +367,7 @@ const assert=require('node:assert/strict');
     console.error("Current headings:",await page.locator("#root h1").allTextContents());
     console.error("Notice:",await page.locator("#notice").textContent());
     console.error("Browser errors:",errors);
+    console.error("Console errors:",previewConsole);
     throw e;
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});
