@@ -1,0 +1,46 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+  const browser=await chromium.launch({headless:true});
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  try{
+    await page.goto('http://127.0.0.1:8099');
+    await page.getByLabel('Username').fill('admin');
+    await page.getByLabel('Password').fill('temporary-ci-password-only');
+    await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    await page.getByRole('heading',{name:'Applications',exact:true}).waitFor();
+    page.once('dialog',d=>d.accept('Warehouse request'));
+    await page.getByRole('button',{name:'New application',exact:true}).click();
+    await page.getByRole('button',{name:'+ Section',exact:true}).click();
+    await page.getByRole('button',{name:'+ Two columns',exact:true}).click();
+    await page.getByRole('button',{name:'+ Text input',exact:true}).click();
+    await page.getByLabel('Label',{exact:true}).fill('Material');
+    await page.getByLabel('Required',{exact:true}).check();
+    await page.getByRole('button',{name:'+ Add page',exact:true}).click();
+    await page.getByLabel('Page name',{exact:true}).fill('Confirm');
+    await page.getByRole('button',{name:'+ Dropdown',exact:true}).click();
+    await page.getByLabel('Label',{exact:true}).fill('Destination');
+    await page.getByLabel('Options (one per line)',{exact:true}).fill('Prague\nParis');
+    await page.getByLabel('Required',{exact:true}).check();
+    await page.getByRole('button',{name:'Preview',exact:true}).click();
+    await page.getByRole('button',{name:'Next →',exact:true}).click();
+    await page.getByRole('heading',{name:'Confirm',exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Designer',exact:true}).click();
+    await page.getByRole('button',{name:'Publish',exact:true}).click();
+    await page.getByText('Published v1',{exact:true}).first().waitFor();
+    await page.getByRole('button',{name:'Run',exact:true}).click();
+    await page.getByLabel('Material',{exact:false}).fill('A100');
+    await page.getByRole('button',{name:'Next →',exact:true}).click();
+    await page.getByLabel('Destination',{exact:false}).selectOption('Prague');
+    await page.getByRole('button',{name:'Submit',exact:true}).click();
+    await page.getByText('Saved. Workflow: disabled',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Applications',exact:true}).click();
+    await page.getByRole('button',{name:'Open designer',exact:true}).click();
+    await page.getByRole('button',{name:'Submissions',exact:true}).click();
+    await page.locator('pre').filter({hasText:'A100'}).waitFor();
+    assert.equal(errors.length,0,errors.join('\n'));
+    console.log('Browser designer, preview, publishing and submission PASS');
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1});

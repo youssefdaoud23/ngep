@@ -22,4 +22,12 @@ jobs:
         run: |
           docker compose up -d --build --wait
           curl --fail http://127.0.0.1:8099/health
-          docker compose down -v
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --no-package-lock playwright@1.52.0
+          npx playwright install --with-deps chromium
+      - name: Browser application lifecycle
+        run: node tests/browser-smoke.cjs
+      - name: Cleanup test containers
+        if: always()
+        run: docker compose down -v
