@@ -341,10 +341,10 @@ const assert=require('node:assert/strict');
     await page.getByLabel('Map to column',{exact:true}).selectOption({label:'Material (text)'});
     await page.getByRole('button',{name:'Save draft',exact:true}).click();
     await page.getByText('Draft saved',{exact:true}).waitFor();
-    const savedMigration=await page.evaluate(async()=>{
+    const savedMigration=JSON.parse(await page.evaluate(async()=>{
       const list=await fetch('/api/apps').then(r=>r.json());
-      return fetch('/api/apps/'+list.find(a=>a.name==='Migrated UI5 fixture').id).then(r=>r.json());
-    });
+      return fetch('/api/apps/'+list.find(a=>a.name==='Migrated UI5 fixture').id).then(r=>r.text());
+    }));
     assert.equal(Object.hasOwn(savedMigration.draft.data_binding.mapping,'__proto__'),true);
     assert.equal(savedMigration.draft.data_binding.mapping['__proto__'],'material');
 
