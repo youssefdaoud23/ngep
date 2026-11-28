@@ -136,3 +136,5 @@ body[data-screen=designer] .workspace>.canvas{background:var(--surface-canvas);p
 .designer-pane-controls{display:flex;gap:10px;align-items:center;margin-left:auto}.designer-pane-controls label{display:flex;gap:5px;align-items:center;margin:0;font-weight:500;font-size:10px}.designer-pane-controls select{width:auto;padding:2px 4px;margin:0;font-size:10px}
 @media(min-width:1351px){body[data-screen=designer] .workspace{grid-template-columns:var(--designer-library-width,228px) minmax(0,1fr) var(--designer-inspector-width,302px)}}
 @media(max-width:1350px){.designer-pane-controls{display:none}}
+
+.designer-library .palette-component{color:var(--ink)}.designer-library .palette-component:hover{color:var(--accent-ink)}
