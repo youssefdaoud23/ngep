@@ -1,0 +1,26 @@
+services:
+  studio:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${DXP_BIND:-127.0.0.1}:${DXP_PORT:-8088}:8080"
+    environment:
+      DXP_ADMIN_USER: "${DXP_ADMIN_USER:-admin}"
+      DXP_ADMIN_PASSWORD: "${DXP_ADMIN_PASSWORD:?Set DXP_ADMIN_PASSWORD in .env}"
+      DXP_SECURE_COOKIE: "${DXP_SECURE_COOKIE:-false}"
+      DXP_DB: /data/studio.db
+      N8N_WEBHOOK_URL: "${N8N_WEBHOOK_URL:-}"
+      N8N_WEBHOOK_TOKEN: "${N8N_WEBHOOK_TOKEN:-}"
+    volumes:
+      - dxp-data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+volumes:
+  dxp-data:

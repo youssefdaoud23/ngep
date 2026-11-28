@@ -1,0 +1,3 @@
+# Development instructions
+
+Read README, ARCHITECTURE, ROADMAP and CHANGELOG first. Keep changes small and testable. Inspect current main before edits. Never add secrets, customer data or proprietary vendor code. Never edit a user's existing n8n installation. Preserve persistent data and migration compatibility. Keep drafts separate from published snapshots. Enforce auth, CSRF and server-side validation at all mutation boundaries. Never expose credentials to client code. Use parameterized SQL and safe DOM rendering. Document schema changes, operational impact and test evidence. Run python3 -m unittest discover -s tests -v before release; verify Docker where available. Record unexecuted tests honestly. Use fast-forward Git updates and no destructive volume operations.
