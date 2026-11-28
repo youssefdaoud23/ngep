@@ -6,6 +6,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from contextlib import contextmanager
 import api_designer
 import automation
+import native_workflow
 import ai_builder
 import sap_connector
 import identity
@@ -1001,6 +1002,10 @@ class Handler(BaseHTTPRequestHandler):
                     data_query.sync_links(c,table,record_id,values)
                 c.commit()
                 return self.respond(200,{"ok":True,"revision":row["revision"]+1})
+        if method=="POST" and path=="/api/automation/simulate":
+            body=self.body()
+            native_workflow.shape(body,("graph","inputs"))
+            return self.respond(200,native_workflow.simulate(body["graph"],body["inputs"]))
         if method=="GET" and path=="/api/automation/targets":
             return self.respond(200,[{"alias":alias,"auto_retry":t["auto_retry"]} for alias,t in sorted(WORKFLOW_TARGETS.items())])
         if method=="GET" and path=="/api/automation/jobs":

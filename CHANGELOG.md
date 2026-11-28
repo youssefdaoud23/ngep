@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.24.0 — 2026-11-28
+Native workflow lab: validate and dry-run bounded acyclic decision graphs with typed scalar assignments, branches, selected outputs and deterministic step traces. Developer/admin only; no external effects or persistent workflow definitions. Existing n8n outbox unchanged.
+
 ## 0.23.1 — 2026-11-28
 Require exact migration review fingerprints, reject unsupported aggregation and checkbox label loss, align preview limits with sandbox renderer; extend migration fixture tests. No database changes.
 
