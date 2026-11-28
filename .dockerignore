@@ -57,3 +57,4 @@ web/**
 !web/style.css
 !web/ui5-preview.js
 !web/ui5-preview.css
+!frontend/src/inspector.tsx

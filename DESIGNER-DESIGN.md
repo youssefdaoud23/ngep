@@ -1,0 +1,18 @@
+# NGEP professional design workspace
+
+## Direction
+Use mature low-code IDE conventions: a component library, hierarchical outline, central visual canvas and contextual inspector. Public reference: https://docs.neptune-software.com/neptune-dxp-open-edition/24.14/cockpit-overview/app-designer-user-interface-at-a-glance.html . This is an independent implementation; do not copy vendor branding, code, assets or exact visual treatment.
+
+## 0.29 scope
+- Compact application identity, save/publication state, commands and draft status footer.
+- Independently scrollable three-pane desktop workspace; accessible controls; narrow layouts flow instead of clipping.
+- Searchable original component icon palette and expandable outline; existing nested drag/drop, keyboard move, templates and undo/redo.
+- React typed common property controls (label, required, help, placeholder, content and metric value); advanced existing controls for mappings, API/SAP, actions and analytics. Keep canonical draft/history and validated publishing unchanged.
+- Separate collapsible page/application settings; desktop/tablet/phone constrained design widths; dedicated live preview screen.
+- Shared light/dark tokens. Browser smoke includes actual React edits, device switching, outline filtering/collapse, draft lifecycle and synthetic light/dark screenshots from the inventory demo.
+
+## Next UI iterations
+- Persist panel sizing and design preferences; keyboard/focus refinement; avoid remounting the workspace on structural operations where possible.
+- Complete typed React inspectors for advanced binding, analytics, actions and application settings.
+- Reusable user-owned component blocks with explicit cloning/remapping and versioned definitions, not arbitrary code; validate dependencies and prevent silent loss.
+- More capable visual runtime components, data grids, accessibility and usability testing. Keep real Neptune migration behavior and external integrations separately certified.

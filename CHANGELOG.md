@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.29.0 — 2026-11-28
+Professional three-pane application designer, compact command toolbar, icon component palette, collapsible outline, React common property inspector, canvas size modes, contextual settings and status footer. Browser regression and synthetic light/dark screenshot capture. No new dependencies or canonical schema changes.
+
 ## 0.28.0 — 2026-11-28
 Durable pure native workflow execution, transactional version-pinned queues, actor-scoped request deduplication, atomic step receipts, bounded startup recovery, run-history UI, four independent editable synthetic samples. No external effects or existing n8n changes.
 
