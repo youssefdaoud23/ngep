@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.0 — 2026-11-28
+Locally hosted, checksum-pinned OpenUI5 1.148.10 preview for the supported UI5 XML subset. Side-by-side native comparison, strict literal-model validation, sandboxed opaque-origin frame, no business effects or imported code execution. Full Neptune compatibility remains pending.
+
 ## 0.19.0 — 2026-11-28
 First React/TypeScript designer island: component palette and searchable multi-page hierarchical structure, using pinned local Vite build and original schema callbacks. Canvas and property inspector preserved. No data or API changes.
 

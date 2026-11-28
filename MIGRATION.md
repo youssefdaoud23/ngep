@@ -13,3 +13,7 @@ Neptune's official documentation describes edition-specific export differences, 
 - https://ui5.sap.com/1.38.65/docs/guide/91f292806f4d1014b6dd926db0e91070.html
 
 For real Neptune packages, first obtain an authorized sanitized export and its edition/version. Inspect the structure without executing anything; implement a format adapter against fixtures, then add original-versus-migrated behavior checks. Do not publish proprietary or customer material to the public repository. No SAP sandbox required for this initial analyzer. Real backend compatibility and exact parity are not established.
+
+## OpenUI5 comparison (0.20)
+
+Choose Compare OpenUI5 and NGEP previews after blocker-free analysis. A pinned official Apache-2.0 OpenUI5 mobile runtime (1.148.10) renders the allowlisted literal source controls in an opaque sandboxed frame; the native pane renders the converted schema. Select pages to compare. No original XML, arbitrary JavaScript, binding expressions, custom controllers or service credentials enter the frame. Preview model uses deterministic preview IDs and restores supported label associations. The preview is read/write only in local UI state, never submits or calls an integration. No real Neptune runtime or visual/behavioral certification is claimed. The Docker build retrieves the pinned release from https://github.com/UI5/openui5/releases/tag/1.148.10 and verifies the official SHA-256 digest before extraction; assets are hosted locally, not on a CDN. Source-only installations without the built assets disable the feature.

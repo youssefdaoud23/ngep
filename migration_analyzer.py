@@ -47,7 +47,7 @@ def analyze(source,name,validate_schema):
     if not isinstance(source,str) or not source.strip() or len(source.encode("utf-8"))>MAX_BYTES:raise ValueError("Upload a nonempty UTF-8 source file of at most 48,000 bytes")
     if not isinstance(name,str) or not name.strip() or len(name)>100:raise ValueError("Enter an application name of 1–100 characters")
     digest=hashlib.sha256(source.encode("utf-8")).hexdigest()
-    out={"format":"ui5-xml-view","source_sha256":digest,"controls":[],"issues":[],"candidate":None,"certified":False}
+    out={"format":"ui5-xml-view","source_sha256":digest,"controls":[],"issues":[],"candidate":None,"ui5_preview":None,"certified":False}
     issues=out["issues"];inventory=out["controls"]
     def issue(severity,path,code,message):issues.append({"severity":severity,"path":path,"code":code,"message":message})
     if not source.lstrip().startswith("<"):
@@ -171,11 +171,11 @@ def analyze(source,name,validate_schema):
             if row["path"]==path:row["target_type"]=n["type"]
         return [n]
     check(root,{"id"})
-    pages=[]
+    pages=[];preview_pages=[]
     def page(node):
         check(node,{"id","title","showNavButton"})
         if boolean(node,"showNavButton"):issue("blocker",paths[id(node)],"navigation","UI5 navigation requires a compatibility adapter")
-        pid=ident(node);entry(node,"page",pid)
+        pid=ident(node);entry(node,"page",pid);preview_pages.append((node,list(node),literal(node,"title","Page")))
         return {"id":pid,"label":literal(node,"title","Page").strip() or "Page","children":[x for ch in node for x in control(ch)]}
     children=list(root)
     if len(children)==1 and split(children[0].tag)==(M,"App"):
@@ -190,6 +190,7 @@ def analyze(source,name,validate_schema):
     elif children and all(split(ch.tag)==(M,"Page") for ch in children):pages=[page(ch) for ch in children]
     else:
         pages=[{"id":ident(root),"label":name.strip(),"children":[x for ch in children for x in control(ch)]}]
+        preview_pages.append((root,children,name.strip()))
     for row in inventory:
         if row["target_type"]=="merged_input_label":
             target=next((target for label_id,target in merged.items() if paths[label_id]==row["path"]),None)
@@ -198,6 +199,28 @@ def analyze(source,name,validate_schema):
     if len(pages)>1:issue("warning","/View","navigation_approximation","NGEP page navigation is not the same as UI5 App navigation")
     issue("warning","/View","not_certified","Native rendering and submission semantics differ; review the draft and compare with the original application")
     if not any(i["severity"]=="blocker" for i in issues):
-        try:out["candidate"]=validate_schema({"name":name.strip(),"schema_version":2,"workflow":False,"pages":pages})
-        except ValueError as e:issue("blocker","/View","schema_validation",str(e))
+        try:
+            out["candidate"]=validate_schema({"name":name.strip(),"schema_version":2,"workflow":False,"pages":pages})
+            out["ui5_preview"]=preview_model(preview_pages,paths,source_ids)
+        except ValueError as e:
+            out["candidate"]=None;out["ui5_preview"]=None;issue("blocker","/View","schema_validation",str(e))
     return out
+
+
+def preview_model(pages,paths,source_ids):
+    """Use only literal, independently validated control properties; never XML/JS."""
+    def ident(node):return "legacy-"+hashlib.sha256(paths[id(node)].encode()).hexdigest()[:24]
+    def controls(node):
+        ns,kind=split(node.tag)
+        if ns!=M:raise ValueError("Unsupported preview namespace")
+        if kind in ("content","items"):return [x for child in node for x in controls(child)]
+        if kind not in CONTROL_TYPES:raise ValueError("Unsupported preview control")
+        props={}
+        for key in ("text","placeholder","type"):
+            if key in node.attrib:props[key]=node.get(key)
+        if "required" in node.attrib:props["required"]=node.get("required")=="true"
+        if kind=="Label" and node.get("labelFor"):props["labelFor"]=ident(source_ids[node.get("labelFor")])
+        if kind=="CheckBox":props["selected"]=False
+        if kind in ("Input","TextArea","DatePicker"):props["value"]=""
+        return [{"id":ident(node),"kind":kind,"props":props,"children":[x for child in node for x in controls(child)]}]
+    return {"format":"ngep-ui5-preview-v1","pages":[{"id":ident(p),"title":title,"nodes":[x for child in children for x in controls(child)]} for p,children,title in pages]}

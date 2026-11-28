@@ -13,10 +13,13 @@ class MigrationAnalyzerTest(unittest.TestCase):
         self.assertEqual([x["id"] for x in children],["title1","material","qty","note"])
         self.assertEqual(children[1]["label"],"Material");self.assertTrue(children[1]["required"])
         self.assertEqual(children[2]["type"],"number");self.assertFalse(result["candidate"]["workflow"])
+        nodes=result["ui5_preview"]["pages"][0]["nodes"]
+        self.assertEqual([n["kind"] for n in nodes],["Title","Label","Input","Input","Text"])
+        self.assertEqual(nodes[1]["props"]["labelFor"],nodes[2]["id"])
         self.assertEqual(next(x for x in result["controls"] if x["source_id"]=="label1")["target_id"],"material")
     def test_blockers_and_unknown_format(self):
         result=self.report(view('<Page><Input id="name" value="{model>/secret}"/><Button id="submit" text="Save" press=".onSave"/><Input id="disabled" enabled="false"/></Page>'))
-        self.assertIsNone(result["candidate"])
+        self.assertIsNone(result["candidate"]);self.assertIsNone(result["ui5_preview"])
         self.assertTrue({"binding","unsupported_control","unsupported_property"}<=set(x["code"] for x in result["issues"]))
         self.assertNotIn("model>/secret",str(result))
         self.assertEqual(self.report('{"unknown":"Neptune package"}')["format"],"unsupported")

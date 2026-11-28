@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.19.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.20.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## OpenUI5 comparison preview (0.20)
+
+Migration Studio can compare a supported literal UI5 XML view rendered by the official locally bundled OpenUI5 1.148.10 mobile runtime with the proposed native NGEP draft. The runtime download is pinned and SHA-256 checked during the Docker build. The source analyzer provides only a bounded literal control model, not raw XML, scripts or controllers. The sandboxed opaque-origin preview has no API or credential access, and renders one selected page without business actions. This is a compatibility preview, not a fully executable Neptune runtime. Source-only Python mode disables the preview when assets are absent. See [MIGRATION.md](MIGRATION.md).
 
 ## React designer transition (0.19)
 

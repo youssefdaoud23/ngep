@@ -22,6 +22,7 @@ import offline_sync
 import app_package
 import diagnostics
 import migration_analyzer
+import ui5_assets
 DEMO_SERVICE=None
 
 DB = os.getenv("NGEP_DB", "studio.db")
@@ -535,6 +536,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def ui5_static(self,file,mime,frame=False,immutable=False):
+        data=file.read_bytes()
+        self.response_status=200
+        self.send_response(200)
+        self.send_header("Content-Type",mime);self.send_header("Content-Length",str(len(data)))
+        self.send_header("Cache-Control","public, max-age=86400, immutable" if immutable else "no-store")
+        self.send_header("X-Content-Type-Options","nosniff");self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("Content-Security-Policy",ui5_assets.FRAME_POLICY if frame else ui5_assets.ASSET_POLICY)
+        self.send_header("X-Frame-Options","SAMEORIGIN" if frame else "DENY")
+        # CORS for opaque sandbox only on static resource responses; no credentials.
+        if not frame:self.send_header("Access-Control-Allow-Origin","null")
+        self.end_headers();self.wfile.write(data)
+
     def body(self):
         if self.headers.get_content_type()!="application/json": raise ValueError("Expected JSON")
         n=int(self.headers.get("Content-Length","0"))
@@ -629,8 +643,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(201,{"id":pid,"status":"pending"})
             return self.respond(405,{"error":"Method not supported"})
     def route(self,method,path):
+        if path.startswith("/api/") and self.headers.get("Origin")=="null":return self.respond(403,{"error":"Opaque browser origins cannot access NGEP APIs"})
         if path.startswith("/api/agent/"):return self.agent_route(method,path)
         if method=="GET":
+            if path.startswith("/ui5/"):
+                static={"/ui5/preview.html":("ui5-preview.html","text/html; charset=utf-8"),"/ui5/preview.js":("ui5-preview.js","text/javascript; charset=utf-8"),"/ui5/preview.css":("ui5-preview.css","text/css; charset=utf-8")}
+                if path in static:
+                    if not ui5_assets.available(WEB):return self.respond(404,{"error":"OpenUI5 compatibility assets are not installed"})
+                    name,mime=static[path]
+                    return self.ui5_static(WEB/name,mime,frame=path.endswith(".html"))
+                resource=ui5_assets.resource(WEB,path)
+                if resource:return self.ui5_static(*resource,immutable=True)
+                return self.respond(404,{"error":"OpenUI5 resource not found"})
             if path=="/health": return self.respond(200,{"status":"ok"})
             if path=="/ready":
                 try:
@@ -1027,7 +1051,9 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and path in ("/api/migration/analyze","/api/migration/create"):
             body=self.body()
             report=migration_analyzer.analyze(body.get("source"),body.get("name"),validate_schema)
-            if path.endswith("/analyze"):return self.respond(200,report)
+            if path.endswith("/analyze"):
+                report["ui5_available"]=ui5_assets.available(WEB)
+                return self.respond(200,report)
             if body.get("confirm") is not True or body.get("source_sha256")!=report["source_sha256"]:raise ValueError("Analyze the source and explicitly confirm creation")
             if report["candidate"] is None:raise ValueError("Migration has unresolved blockers; no application created")
             schema=report["candidate"];ident=secrets.token_hex(12)
