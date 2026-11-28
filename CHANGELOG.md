@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.0 — 2026-11-28
+Read-only SAP OData V2/V4 connector: operator-configured services, metadata discovery, entity/property explorer, record preview and published SAP data components. HTTPS credential requirements, entity allowlist, bounded projected reads and mock SAP regression tests. No changes to existing application data or LAN settings.
+
 ## 0.6.1 — 2026-11-28
 Named AI provider catalog with Anthropic Messages, OpenAI Chat Completions and Responses, Gemini, custom compatible endpoints and Ollama. Model selection per generation, HTTPS credential restrictions and explicit external transfer confirmation. Legacy provider settings remain supported.
 

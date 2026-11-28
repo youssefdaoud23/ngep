@@ -5,3 +5,5 @@
 .api-widget{border:1px solid #dce4f0;border-radius:8px;padding:12px;min-width:0}.api-output{margin-top:12px;min-width:0}.api-output pre{max-height:500px;overflow:auto}.api-widget p{margin:6px 0}.appcard p{overflow-wrap:anywhere}
 
 .ai-review{display:grid;gap:12px;margin-top:20px}.ai-review>.panel{background:#f8faff}.ai-review>.panel .panel{background:#fff}.ai-review .runtime-page{background:#fff;padding:12px;border-radius:8px}
+
+.sap-widget{border:1px solid #dbe3ed;border-radius:8px;padding:12px;background:#fff}.sap-widget .table-wrap{margin-top:12px}

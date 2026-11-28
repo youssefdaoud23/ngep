@@ -36,7 +36,7 @@ class StudioTest(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
         cls.base=f"http://127.0.0.1:{port}"
-        env=dict(os.environ,NGEP_DB=str(Path(cls.tmp.name)/"test.db"),NGEP_ADMIN_USER="admin",NGEP_ADMIN_PASSWORD="test-password-only",PORT=str(port),NGEP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",NGEP_ALLOWED_NETWORKS="192.168.1.0/24",NGEP_AI_PROVIDERS_JSON="",NGEP_AI_OLLAMA_ORIGIN=cls.mock_origin,NGEP_AI_OLLAMA_MODEL="fixture-model",NGEP_AI_CLOUD_ORIGIN="",NGEP_AI_CLOUD_MODEL="",NGEP_AI_CLOUD_TOKEN="",NGEP_API_ALLOWED_ORIGINS=cls.mock_origin,NGEP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
+        env=dict(os.environ,NGEP_DB=str(Path(cls.tmp.name)/"test.db"),NGEP_ADMIN_USER="admin",NGEP_ADMIN_PASSWORD="test-password-only",PORT=str(port),NGEP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",NGEP_ALLOWED_NETWORKS="192.168.1.0/24",NGEP_SAP_SERVICES_JSON="",NGEP_AI_PROVIDERS_JSON="",NGEP_AI_OLLAMA_ORIGIN=cls.mock_origin,NGEP_AI_OLLAMA_MODEL="fixture-model",NGEP_AI_CLOUD_ORIGIN="",NGEP_AI_CLOUD_MODEL="",NGEP_AI_CLOUD_TOKEN="",NGEP_API_ALLOWED_ORIGINS=cls.mock_origin,NGEP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
         cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1]/"studio.py")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.addClassCleanup(cls.stop)
@@ -270,6 +270,16 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(len(calls),2)
         self.assertEqual(calls[0],calls[1])
         self.assertEqual(len(self.request(job)["history"]),2)
+
+    def test_sap_requires_configured_service(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.request("/api/sap/services",expected=401)
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        self.assertEqual(self.request("/api/sap/services"),[])
+        self.request("/api/sap/services/unknown/metadata",expected=404)
+        schema={"name":"SAP draft","schema_version":2,"pages":[{"id":"page","label":"Page","children":[{"id":"sap","type":"sap_result","label":"SAP","service":"unknown","entity":"Materials"}]}]}
+        r=self.request("/api/apps",schema,csrf,201)
+        self.request("/api/apps/"+r["id"]+"/publish",{},csrf,400)
 
     def test_ai_application_generation(self):
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))

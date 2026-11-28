@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.6.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.7.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -97,6 +97,16 @@ Provider kinds: anthropic (native Messages), openai (Chat Completions), openai-r
 
 Claude Code and Codex CLI are separate coding agents. They can work on this Git repository using their own official authentication. NGEP does not import subscription session tokens, run agents with shell access or embed these CLIs. Direct API keys are the supported application integration; API charges are separate from any chat subscription.
 
+## SAP Connector (read-only OData)
+
+Configure named OData service roots in .env (example, replace with your authorized SAP test service):
+
+```ini
+NGEP_SAP_SERVICES_JSON='{"erp":{"origin":"https://sap.example.com","service_path":"/sap/opu/odata/sap/Z_MATERIAL_SRV","label":"SAP materials","version":"auto","sap_client":"100","username":"READ_ONLY_USER","password":"YOUR_PASSWORD","entities":["Materials"]}}'
+```
+
+Use HTTPS with valid certificates for credentials. Alternatively specify token for bearer authentication (not both). The optional entities list restricts which entity sets can be inspected/read; omit only if the whole service is approved. No credentials are returned to the browser. The SAP service must already be activated and reachable from NGEP. Open SAP Connector, discover metadata, select an entity, inspect property types and keys, preview records or create a draft browser app. Add SAP records components to existing apps using the designer. Publish after review. NGEP requests only metadata and bounded GET reads, projects scalar properties and never follows upstream next links. OData V2/V4 supported for ordinary entity sets; max 50 rows, 50 scalar fields per read, 2 MiB metadata/512 KiB JSON response. No arbitrary OData queries, writes, actions, CSRF token handling, RFC, ABAP, SAP GUI, SSO or principal propagation. A read-only SAP service account and approved entity allowlist are recommended. Fixture tests use simulated SAP services; real SAP acceptance requires an authorized system.
+
 ### Migration from the original installation
 
 All active environment keys, session cookie, drag/drop identifiers, image and volume identifiers now use NGEP. Existing installations must migrate rather than simply pull this version: the old volume key and environment prefix have changed. The canonical repository is https://github.com/youssefdaoud23/ngep.
@@ -125,4 +135,4 @@ Protect backups as sensitive data. Restore only while stopped, using a validated
 python3 -m unittest discover -s tests -v
 ```
 
-See ARCHITECTURE.md, ROADMAP.md, CHANGELOG.md and AGENTS.md. No real SAP connection is included. No n8n installation is required to use the designer.
+See ARCHITECTURE.md, ROADMAP.md, CHANGELOG.md and AGENTS.md. SAP connector supports configured read-only OData services; real-system acceptance is pending. No n8n installation is required to use the designer.

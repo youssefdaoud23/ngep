@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import api_designer
 import automation
 import ai_builder
+import sap_connector
 
 DB = os.getenv("NGEP_DB", "studio.db")
 USER = os.getenv("NGEP_ADMIN_USER", "admin")
@@ -19,13 +20,14 @@ try:
     API_ORIGINS, API_TOKENS = api_designer.config()
     WORKFLOW_TARGETS = automation.configure()
     AI_PROVIDERS = ai_builder.config()
+    SAP_SERVICES = sap_connector.config()
 except ValueError as exc:
     raise SystemExit("Invalid integration configuration: "+str(exc))
 SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
 LEGACY_TYPES = {"text", "textarea", "number", "checkbox", "heading"}
 INPUT_TYPES = {"text", "textarea", "number", "checkbox", "email", "date", "select"}
-STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result"}
+STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result", "sap_result"}
 CONTAINER_TYPES = {"section", "columns"}
 TYPES = INPUT_TYPES | STATIC_TYPES | CONTAINER_TYPES
 MAX_NODES = 100
@@ -124,6 +126,10 @@ def validate_schema(value):
             if not isinstance(options,list) or not 1<=len(options)<=50: raise ValueError("Select requires 1–50 options")
             clean["options"]=[text(v,100,"option") for v in options]
             if len(set(clean["options"]))!=len(options): raise ValueError("Duplicate select option")
+        if kind=="sap_result":
+            alias=f.get("service","");entity=f.get("entity","")
+            if not isinstance(alias,str) or (alias and not sap_connector.ALIAS.fullmatch(alias)) or not isinstance(entity,str) or (entity and not sap_connector.ENTITY.fullmatch(entity)):raise ValueError("Invalid SAP component reference")
+            clean["service"]=alias;clean["entity"]=entity
         if kind=="api_result":
             operation_id=f.get("operation_id","")
             if not isinstance(operation_id,str) or (operation_id and not re.fullmatch(r"[a-f0-9]{24}",operation_id)): raise ValueError("Invalid API operation ID")
@@ -292,6 +298,9 @@ def check_bindings(c,schema,publishing=False):
     if publishing and schema.get("workflow") and schema.get("workflow_target","default")!="default" and schema["workflow_target"] not in WORKFLOW_TARGETS:
         raise ValueError("Workflow target is not configured")
     for node in all_nodes(schema):
+        if node["type"]=="sap_result" and publishing:
+            service=SAP_SERVICES.get(node["service"])
+            if not service or not node["entity"] or (service["entities"] is not None and node["entity"] not in service["entities"]):raise ValueError("Configure an approved SAP service and entity set")
         if node["type"]=="api_result":
             ident=node.get("operation_id","")
             if not ident and not publishing: continue
@@ -403,6 +412,17 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and path=="/api/logout":
             with LOCK: SESSIONS.pop(sid,None)
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if method=="GET" and path=="/api/sap/services":
+            return self.respond(200,sap_connector.public_catalog(SAP_SERVICES))
+        sap_match=re.fullmatch(r"/api/sap/services/([a-zA-Z0-9_-]{1,64})/(metadata|read)",path)
+        if sap_match:
+            alias,action=sap_match.groups();service=SAP_SERVICES.get(alias)
+            if not service:return self.respond(404,{"error":"SAP service not configured"})
+            if method=="GET" and action=="metadata":return self.respond(200,sap_connector.metadata(service))
+            if method=="POST" and action=="read":
+                body=self.body()
+                return self.respond(200,sap_connector.read(service,body.get("entity"),body.get("top",50)))
+            return self.respond(405,{"error":"SAP connector only supports metadata and record reads"})
         if method=="GET" and path=="/api/ai/config":
             return self.respond(200,ai_builder.public_config(AI_PROVIDERS))
         if method=="POST" and path=="/api/ai/generate":

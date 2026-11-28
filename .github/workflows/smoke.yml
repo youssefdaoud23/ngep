@@ -14,6 +14,7 @@ jobs:
       NGEP_API_ALLOWED_ORIGINS: http://127.0.0.1:8765
       NGEP_AI_OLLAMA_ORIGIN: http://127.0.0.1:8766
       NGEP_AI_OLLAMA_MODEL: fixture-model
+      NGEP_SAP_SERVICES_JSON: '{"fixture":{"origin":"http://127.0.0.1:8767","service_path":"/v4","label":"Demo SAP","version":"v4"}}'
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +30,8 @@ jobs:
           docker compose exec -d studio python -m http.server 8765 --bind 127.0.0.1 --directory /tmp/ngep-mock
           docker compose cp tests/ai_mock.py studio:/tmp/ai_mock.py
           docker compose exec -d studio python /tmp/ai_mock.py
+          docker compose cp tests/sap_fixture.py studio:/tmp/sap_fixture.py
+          docker compose exec -d studio python /tmp/sap_fixture.py
       - name: Install browser test dependency
         run: |
           npm install --no-save --no-package-lock playwright@1.52.0

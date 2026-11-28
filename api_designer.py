@@ -43,7 +43,7 @@ def safe_address(value):
     # multicast, unspecified, carrier-grade NAT or other reserved ranges.
     return not (a.is_multicast or a.is_unspecified or a.is_link_local or a.is_reserved) and (a.is_global or a.is_loopback or any(a in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
 
-def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False):
+def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False,max_response=MAX_RESPONSE):
     op=validate_operation(op,origins,tokens)
     method=op["method"]
     if method=="GET" and body is not None: raise ValueError("GET does not accept a body")
@@ -75,10 +75,10 @@ def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,x
         chunks=[]; size=0
         while True:
             if time.monotonic()-started>deadline: raise TimeoutError()
-            chunk=response.read1(min(16384,MAX_RESPONSE+1-size))
+            chunk=response.read1(min(16384,max_response+1-size))
             if not chunk: break
             chunks.append(chunk);size+=len(chunk)
-            if size>MAX_RESPONSE: raise ValueError("API response exceeds 256 KiB")
+            if size>max_response: raise ValueError("API response exceeds configured size limit")
         data=b"".join(chunks)
         if xml:
             try: result=data.decode("utf-8-sig")
