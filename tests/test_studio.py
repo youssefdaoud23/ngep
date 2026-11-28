@@ -250,6 +250,24 @@ class StudioTest(unittest.TestCase):
         self.publish("/api/apps/"+aid,csrf)
         self.assertEqual(self.request("/api/apps/"+aid+"/runtime")["schema"]["pages"][0]["children"][0]["operation_id"],oid)
 
+    def test_native_workflow_simulation_boundary(self):
+        from test_native_workflow import fixture
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        payload={"graph":fixture(),"inputs":{"amount":1200}}
+        before=self.request("/api/automation/jobs")
+        self.request("/api/automation/simulate",payload,None,403)
+        r=self.request("/api/automation/simulate",payload,csrf)
+        self.assertEqual(r["output"],{"route":"manual review"})
+        self.assertFalse(r["side_effects"])
+        self.assertEqual(before,self.request("/api/automation/jobs"))
+        self.assertEqual(self.request("/api/automation/simulate",{**payload,"inputs":{}},csrf)["status"],"failed")
+        self.request("/api/automation/simulate",{**payload,"confirm":True},csrf,400)
+        self.request("/api/admin/users",{"username":"workflow-runtime","password":"workflow-test-password","role":"user"},csrf,201)
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        ucsrf=self.request("/api/login",{"user":"workflow-runtime","password":"workflow-test-password"})["csrf"]
+        self.request("/api/automation/simulate",payload,ucsrf,403)
+
     def test_workflow_outbox(self):
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.request("/api/automation/jobs",expected=401)

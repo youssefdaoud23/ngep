@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.23.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.24.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Native workflow lab (0.24)
+
+Automation now includes a native, deterministic workflow simulator independent of n8n. Define a bounded directed acyclic graph with start, assign, branch and finish nodes, provide synthetic scalar input and inspect its step trace and selected output. The lab is authenticated, developer/admin only, and has no persistent execution, network, arbitrary code, scheduling or real business effects. Existing n8n outbox behavior is unchanged.
 
 ## Exact migration review (0.23.1)
 

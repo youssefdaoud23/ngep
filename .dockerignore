@@ -13,6 +13,7 @@ web/**
 !studio.py
 !api_designer.py
 !automation.py
+!native_workflow.py
 !ai_builder.py
 !sap_connector.py
 !identity.py
