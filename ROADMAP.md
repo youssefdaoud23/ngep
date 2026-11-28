@@ -44,7 +44,7 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.21.0 source: generic UI5 ZIP inventory with bounds, file hashes, per-view analysis, manifest counts and script hints; full SQLite, PostgreSQL, Docker and browser CI passed (46167494315); exact Neptune export adapter remains pending.
 - [x] 0.22.0 source: React canvas and component-first inspector grouping, with original canonical commands and runtime sample renderer. Local TypeScript build and full SQLite, PostgreSQL, Docker, browser CI passed (46174229929); nested drag/drop, reorder and undo/redo verified. Property controls remain existing DOM implementation.
 - [x] 0.22.1 source: audit hardening of ingress, dashboard submission and binding IDs; build context and backup/version docs. See AUDIT-2026-11-28.md. Full CI passed (46176025940); merged to main.
-- [x] 0.24.0 source: native bounded workflow simulator and authenticated lab; graph persistence, visual designer, durable execution and external actions remain open. Full CI pending.
+- [x] 0.24.0 source: native bounded workflow simulator and authenticated lab; graph persistence, visual designer, durable execution and external actions remain open. Full SQLite, PostgreSQL, Docker and browser CI passed (46178273412); merged to main.
 - [x] 0.23.1 source: review-bound draft creation and stricter literal migration checks. Full SQLite, PostgreSQL, Docker and browser CI passed (46177877177); merged to main. Real export acceptance remains open.
 - [x] 0.23.0 source: explicit literal XML-only multi-view conversion, deterministic path-scoped IDs, combined comparison model and blocked unsupported dependencies. Full SQLite, PostgreSQL, Docker and browser CI passed (46176341440); merged to main. Real Neptune adapters and behavior parity remain open.
 - [ ] 0.17 remaining: independent penetration test, production load/soak tests, PostgreSQL disaster recovery rehearsal, dependency inventory/review, external monitoring and actual deployment acceptance.
@@ -83,10 +83,28 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - SAP: real service compatibility, transactional test cases and SAP authorization mapping. Native ABAP/Fiori coverage remains a separate research track.
 - Packaging: license selection and third-party license inventory, template catalog and marketplace only after governance.
 
-## Current milestone: v0.22
+## Current milestone: v0.24 — migration and native workflows
 
-Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault added in 0.8.2; TLS and offline master-key rotation in 0.8.3. OIDC foundation added in 0.8.4. Real IdP acceptance, provider logout synchronization and stronger audit/revocation tests remain.
+Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance passed for the initial role boundary. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault added in 0.8.2; TLS and offline master-key rotation in 0.8.3. OIDC foundation added in 0.8.4. Real IdP acceptance, provider logout synchronization and stronger audit/revocation tests remain.
 
 Visual designer foundation delivered in 0.9.0. Data-bound metrics and charts added in 0.9.1. Declarative business rules added in 0.10.0, typed GET parameter bindings and action buttons in 0.10.1; launchpad added in 0.11.0; scoped MCP access added in 0.12.0; PostgreSQL backend and offline migration added in 0.13.0; optional relationship columns, schema evolution and typed queries added in 0.13.2. Advanced relation-bound runtime forms and external DB connectors remain follow-ups. SAP transaction foundation implemented against the isolated simulator; real-system validation deferred at operator request. Continue v0.15 and later independent work. React/TypeScript palette, structure and canvas reuse original schema and mutation commands; the component-first inspector still uses existing property controls. Puck integration is deferred pending a lossless schema adapter. Next independent tracks: common React property controls, generic multi-view conversion and parity fixtures. Real deployment, IdP and integration acceptance remain external gates.
 
 The next frontend and compatibility tracks are described in FRONTEND-AND-MIGRATION.md. No proprietary vendor sources are copied into NGEP. Exact Neptune parity is never inferred from a synthetic test or estimated feature count.
+
+
+## Prioritized continuation (2026-11-28)
+
+The exact session checkpoint is [PROGRESS.md](PROGRESS.md). Read it before starting a new task; reconcile with live GitHub main/PR state rather than restarting completed research.
+
+| Order | Deliverable | Acceptance gate |
+| --- | --- | --- |
+| 1 | 0.24.1: observed Neptune export inventory | Both reference files recognized; upload, authorization and read-only boundary tested; CI green. |
+| 2 | 0.25: first native literal .planet9 conversion | Preserve hierarchy, order and literal properties; unknown or lossy behavior blocks conversion; reviewed unpublished draft only; API/browser regression. |
+| 3 | 0.26: native workflow definitions and versions | Persist validated graphs with optimistic edits and immutable versions; SQLite/Postgres migration and backup tests; no n8n dependency. |
+| 4 | 0.27: visual workflow designer | Accessible node/edge editing, branch paths, validation, simulation and saved graph round-trip. |
+| 5 | 0.28: durable native runs | Version-pinned runs, transactional queue, step receipts, restart recovery, bounded retries; then explicitly approved connectors and triggers. |
+| 6 | 0.29+: professional application designer | React property inspector, reusable components, accessible layouts and regression coverage. |
+| Parallel | Migration parity | Binding/event mapping, capability-limited compatibility runtime, real Neptune fixtures and original-vs-migrated behavior evidence. |
+| Release gate | Enterprise deployment | Tenant/data policies, live SAP/IdP/AI acceptance, independent security review, load tests and recovery rehearsal. |
+
+No SAP sandbox is presently available. Do not block independent milestones on it. Do not start or change the existing Neptune installation or n8n without operator approval. These version numbers are planned increments, not feature-parity percentages.
