@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.14.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.15.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -131,6 +131,10 @@ NGEP_AI_PROVIDERS_JSON='{"claude":{"kind":"anthropic","model":"YOUR_CLAUDE_MODEL
 Provider kinds: anthropic (native Messages), openai (Chat Completions), openai-responses (Responses), gemini (OpenAI-compatible Google API), ollama, compatible (custom origin and optional path ending /chat/completions). Compatible servers may set token_parameter to max_tokens or max_completion_tokens and json_mode false if unsupported. All providers support token_limit (512–16384); local context is currently capped at 8192. The legacy Ollama/cloud settings still work. Model availability and JSON support depend on the provider. Select any configured model in NGEP AI without another restart. Keys are not exposed to browsers. Cloud prompts require explicit confirmation for every generation.
 
 Claude Code and Codex CLI are separate coding agents. They can work on this Git repository using their own official authentication. NGEP does not import subscription session tokens, run agents with shell access or embed these CLIs. Direct API keys are the supported application integration; API charges are separate from any chat subscription.
+
+## Mobile and offline submissions (0.15)
+
+Install the NGEP web app using a supported browser over HTTPS (localhost is supported for development). The service worker caches only public static shell assets, never authenticated API responses. In an already-open published form, enable Save encrypted offline instead of submitting and enter a separate passphrase of at least 12 characters. Submit stores an AES-GCM encrypted payload in device IndexedDB; it does not send it. Sign in again when connected, open Offline outbox, unlock the entry and confirm synchronization. A durable request receipt prevents duplicate server submissions, even after a lost response; permissions, server/account binding and published version checks are enforced. Conflicting versions are retained for review, not silently migrated. Offline mode does not cache application schemas, live records, credentials or SAP data; a new offline page cannot load forms. No background sending. Limit 100 pending submissions per account and 128 KiB each. Browser storage may be erased; keep a separate copy for critical business records. A forgotten passphrase cannot be recovered. See OFFLINE.md.
 
 ## SAP transaction lab (0.14)
 

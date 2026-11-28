@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.0 — 2026-11-28
+Installable static PWA shell and opt-in encrypted local form outbox, explicit authenticated synchronization, duplicate protection, version and account checks. No authenticated caching or automatic sending.
+
 ## 0.14.0 — 2026-11-28
 Opt-in isolated synthetic SAP OData V4 transaction lab. Create and conditional update, CSRF sessions, persistent request receipts and duplicate protection. Real SAP writes remain disabled; no live-system certification.
 

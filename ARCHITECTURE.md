@@ -62,6 +62,9 @@ Optional PostgreSQL 16 adapter retaining typed JSON-record storage and parameter
 ## SAP transactional lab (0.14)
 A server-created ephemeral loopback-only synthetic OData service is separately gated by an admin role and an opt-in environment setting. It cannot be selected from the operator-configured SAP catalog as a writable origin. CSRF token/cookie exchange and exact ETag conditional updates, no retries of uncertain modifications. Persistent receipt reserves request ID and canonical request digest before the outbound call, then stores only outcome metadata. Real SAP connectors remain read-only.
 
+## Offline submission boundary (0.15)
+The service worker only handles explicitly allowlisted public static files. Device IndexedDB stores encrypted payloads using per-entry random salt/IV, PBKDF2-SHA256 (310,000 iterations) and AES-GCM with account scope and request ID bound as associated data. No passphrase/key persistence. Server derives an opaque instance/account scope and saves an idempotency receipt in the same transaction as the submission and workflow job. Replay checks app, account, request hash and permissions. Version conflict is explicit; no silent schema conversion. No offline authenticated data cache, automatic network retry or background synchronization.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 
