@@ -61,12 +61,30 @@ const assert=require('node:assert/strict');
     await page.getByRole('button',{name:'Add optional column',exact:true}).click();
     await page.getByLabel('Column label',{exact:true}).fill('Note');
     await page.getByLabel('Column key',{exact:true}).fill('note');
-    await page.getByRole('button',{name:'Add column',exact:true}).click();
-    await page.getByRole('columnheader',{name:'Note',exact:true}).waitFor();
+    const [schemaResponse]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST'&&/\/api\/tables\/[^/]+\/schema$/.test(new URL(r.url()).pathname),{timeout:10000}),
+      page.getByRole('button',{name:'Add column',exact:true}).click()
+    ]);
+    assert.equal(schemaResponse.status(),200,await schemaResponse.text());
+    await page.getByText('Optional column added',{exact:true}).waitFor();
+    await page.locator('table.records thead th').filter({hasText:/^Note$/}).waitFor();
     await page.getByRole('button',{name:'Add filter',exact:true}).click();
     await page.getByLabel('Operator 1',{exact:true}).selectOption('contains');
+    await page.getByLabel('Value 1',{exact:true}).fill('nonexistent-material');
+    const [queryResponse]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST'&&/\/api\/tables\/[^/]+\/query$/.test(new URL(r.url()).pathname)),
+      page.getByRole('button',{name:'Apply query',exact:true}).click()
+    ]);
+    assert.equal(queryResponse.status(),200,await queryResponse.text());
+    assert.equal((await queryResponse.json()).records.length,0);
+    await page.getByText('No records yet.',{exact:true}).waitFor();
     await page.getByLabel('Value 1',{exact:true}).fill('Updated');
-    await page.getByRole('button',{name:'Apply query',exact:true}).click();
+    const [matchedResponse]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST'&&/\/api\/tables\/[^/]+\/query$/.test(new URL(r.url()).pathname)),
+      page.getByRole('button',{name:'Apply query',exact:true}).click()
+    ]);
+    assert.equal(matchedResponse.status(),200,await matchedResponse.text());
+    assert.equal((await matchedResponse.json()).records.length,1);
     await page.getByRole('cell',{name:'Updated material',exact:true}).waitFor();
     await page.getByRole('button',{name:'← Database',exact:true}).click();
     await page.getByRole('button',{name:'← Applications',exact:true}).click();
