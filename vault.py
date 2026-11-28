@@ -22,13 +22,16 @@ def instance_lock(db_path):
         os.close(fd);raise RuntimeError("NGEP instance is running; stop it before offline maintenance") from None
     return fd
 
+def create_tables(c):
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS vault_meta(id INTEGER PRIMARY KEY CHECK(id=1), key_check TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS vault_providers(alias TEXT PRIMARY KEY, revision INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), nonce BLOB NOT NULL, ciphertext BLOB NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS vault_integrations(alias TEXT PRIMARY KEY, kind TEXT NOT NULL, binding TEXT NOT NULL, revision INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), nonce BLOB NOT NULL, ciphertext BLOB NOT NULL);
+    """)
+
 class Vault:
     def __init__(self,c,path):
-        c.executescript("""
-        CREATE TABLE IF NOT EXISTS vault_meta(id INTEGER PRIMARY KEY CHECK(id=1), key_check TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS vault_providers(alias TEXT PRIMARY KEY, revision INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), nonce BLOB NOT NULL, ciphertext BLOB NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-        CREATE TABLE IF NOT EXISTS vault_integrations(alias TEXT PRIMARY KEY, kind TEXT NOT NULL, binding TEXT NOT NULL, revision INTEGER NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), nonce BLOB NOT NULL, ciphertext BLOB NOT NULL);
-        """)
+        create_tables(c)
         marker=c.execute("SELECT key_check FROM vault_meta WHERE id=1").fetchone()
         path=Path(path)
         staged=path.with_name(path.name+".next")
@@ -180,12 +183,14 @@ class Vault:
 
 if __name__=="__main__":
     if sys.argv[1:]!=["rotate","--confirm"]:raise SystemExit("Usage: python vault.py rotate --confirm (stop NGEP and back up both volumes first)")
-    db=os.getenv("NGEP_DB","studio.db")
-    if not Path(db).is_file():raise SystemExit("Database missing; refusing to create it")
-    lock=instance_lock(db)
-    try:
-        c=sqlite3.connect(db);c.row_factory=sqlite3.Row
-        v=Vault(c,os.getenv("NGEP_VAULT_KEY_FILE",db+".vault-key"));c.commit()
-        v.rotate(c);c.close()
-        print("Vault master key rotated. Back up the matching database and key again.")
-    finally:os.close(lock)
+    import database
+    db=os.getenv("NGEP_DB","studio.db");dsn,schema=database.pg_settings()
+    if not dsn and not Path(db).is_file():raise SystemExit("Database missing; refusing to create it")
+    with database.maintenance_guard(db,dsn,schema):
+        c=database.connect(db,dsn,schema)
+        try:
+            if dsn:c.ensure_ready()
+            v=Vault(c,os.getenv("NGEP_VAULT_KEY_FILE",db+".vault-key"));c.commit()
+            v.rotate(c)
+            print("Vault master key rotated. Back up the matching database and key again.")
+        finally:c.close()

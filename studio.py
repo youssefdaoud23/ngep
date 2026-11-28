@@ -14,8 +14,10 @@ import oidc
 import analytics
 import business_rules
 import agent_access
+import database
 
 DB = os.getenv("NGEP_DB", "studio.db")
+PG_DSN,PG_SCHEMA=database.pg_settings()
 VAULT_KEY_FILE=os.getenv("NGEP_VAULT_KEY_FILE",DB+".vault-key")
 VAULT=None
 USER = os.getenv("NGEP_ADMIN_USER", "admin")
@@ -75,35 +77,40 @@ except ValueError as exc:
 
 @contextmanager
 def db():
-    con = sqlite3.connect(DB, timeout=10)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys=ON")
+    con = database.connect(DB,PG_DSN,PG_SCHEMA)
     try:
         with con:
             yield con
     finally:
         con.close()
 
+def initialize_schema(c,recover=True):
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, name TEXT NOT NULL, draft TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS versions(app_id TEXT NOT NULL REFERENCES apps(id), version INTEGER NOT NULL, schema TEXT NOT NULL, PRIMARY KEY(app_id,version));
+    CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, app_id TEXT NOT NULL, version INTEGER NOT NULL, values_json TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, delivery TEXT NOT NULL, FOREIGN KEY(app_id,version) REFERENCES versions(app_id,version));
+    CREATE TABLE IF NOT EXISTS data_tables(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, columns_json TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS data_records(id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES data_tables(id), values_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, archived INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS records_table_idx ON data_records(table_id,archived,created,id);
+    CREATE TABLE IF NOT EXISTS api_operations(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, definition TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS submission_records(submission_id TEXT PRIMARY KEY REFERENCES submissions(id), record_id TEXT NOT NULL UNIQUE REFERENCES data_records(id));
+    """)
+    if "draft_revision" not in {r["name"] for r in c.execute("PRAGMA table_info(apps)")}:c.execute("ALTER TABLE apps ADD COLUMN draft_revision INTEGER NOT NULL DEFAULT 1")
+    automation.initialize(c,recover=recover)
+    identity.initialize(c)
+    c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
+    oidc.initialize(c)
+    agent_access.initialize(c)
+    vault.create_tables(c)
+    if getattr(c,'dialect',None)=='postgres':c.add_name_indexes()
+
 def initialize():
     global VAULT
     with db() as c:
-        c.executescript("""
-        CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, name TEXT NOT NULL, draft TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS versions(app_id TEXT NOT NULL REFERENCES apps(id), version INTEGER NOT NULL, schema TEXT NOT NULL, PRIMARY KEY(app_id,version));
-        CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, app_id TEXT NOT NULL, version INTEGER NOT NULL, values_json TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, delivery TEXT NOT NULL, FOREIGN KEY(app_id,version) REFERENCES versions(app_id,version));
-        CREATE TABLE IF NOT EXISTS data_tables(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, columns_json TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-        CREATE TABLE IF NOT EXISTS data_records(id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES data_tables(id), values_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, archived INTEGER NOT NULL DEFAULT 0);
-        CREATE INDEX IF NOT EXISTS records_table_idx ON data_records(table_id,archived,created,id);
-        CREATE TABLE IF NOT EXISTS api_operations(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, definition TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-        CREATE TABLE IF NOT EXISTS submission_records(submission_id TEXT PRIMARY KEY REFERENCES submissions(id), record_id TEXT NOT NULL UNIQUE REFERENCES data_records(id));
-        """)
-        if "draft_revision" not in {r["name"] for r in c.execute("PRAGMA table_info(apps)")}:c.execute("ALTER TABLE apps ADD COLUMN draft_revision INTEGER NOT NULL DEFAULT 1")
-        automation.initialize(c)
-        identity.initialize(c)
-        c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
-        oidc.initialize(c)
-        agent_access.initialize(c)
+        if PG_DSN:c.ensure_ready()
+        initialize_schema(c)
         VAULT=vault.Vault(c,VAULT_KEY_FILE)
+
 
 def validate_schema(value):
     if not isinstance(value, dict): raise ValueError("Invalid schema")
@@ -1027,8 +1034,17 @@ class Handler(BaseHTTPRequestHandler):
 if __name__=="__main__":
     if len(PASSWORD)<12 or PASSWORD=="change-me-before-start": raise SystemExit("Set a unique NGEP_ADMIN_PASSWORD of at least 12 characters")
     if HOOK and (urlsplit(HOOK).scheme not in ("http","https") or not urlsplit(HOOK).hostname): raise SystemExit("Invalid N8N_WEBHOOK_URL")
-    instance_fd=vault.instance_lock(DB)
     context=tls_context()
-    initialize()
-    threading.Thread(target=automation.worker,args=(db,workflow_targets),daemon=True,name="automation-worker").start()
-    BoundedServer(("0.0.0.0",int(os.getenv("PORT","8080"))),Handler,context).serve_forever()
+    with database.maintenance_guard(DB,PG_DSN,PG_SCHEMA) as guard:
+        initialize()
+        if guard:
+            def lock_watch():
+                while True:
+                    time.sleep(3)
+                    try:guard.raw.execute("SELECT 1")
+                    except Exception:
+                        print("PostgreSQL instance lock connection lost; stopping NGEP",flush=True)
+                        os._exit(1)
+            threading.Thread(target=lock_watch,daemon=True,name="database-lock-watch").start()
+        threading.Thread(target=automation.worker,args=(db,workflow_targets),daemon=True,name="automation-worker").start()
+        BoundedServer(("0.0.0.0",int(os.getenv("PORT","8080"))),Handler,context).serve_forever()

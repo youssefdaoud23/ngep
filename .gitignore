@@ -13,3 +13,5 @@ node_modules/
 *.instance-lock
 *.vault-key.next
 /tls/
+
+.mcp-venv/

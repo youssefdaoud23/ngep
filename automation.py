@@ -32,7 +32,7 @@ def configure():
 def fingerprint(target):
     return hashlib.sha256(target["url"].encode()).hexdigest()
 
-def initialize(c):
+def initialize(c,recover=True):
     c.executescript("""
     CREATE TABLE IF NOT EXISTS automation_jobs(
       id TEXT PRIMARY KEY, submission_id TEXT NOT NULL UNIQUE REFERENCES submissions(id),
@@ -49,6 +49,7 @@ def initialize(c):
       PRIMARY KEY(job_id,number)
     );
     """)
+    if not recover:return
     # Single instance: a request interrupted by process shutdown may have executed
     # upstream. Never replay it automatically even for idempotent targets.
     c.execute("UPDATE automation_attempts SET outcome='uncertain',detail='Process restarted during delivery',finished=CURRENT_TIMESTAMP WHERE outcome='running'")

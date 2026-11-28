@@ -1,0 +1,25 @@
+# Opt-in only. Initialize or migrate before starting studio with this override.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ngep
+      POSTGRES_USER: ngep
+      POSTGRES_PASSWORD: "${NGEP_POSTGRES_PASSWORD:?Set NGEP_POSTGRES_PASSWORD in .env}"
+    volumes:
+      - ngep-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U ngep -d ngep"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  studio:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NGEP_DATABASE_URL: postgresql://ngep@postgres:5432/ngep
+      PGPASSWORD: "${NGEP_POSTGRES_PASSWORD:?Set NGEP_POSTGRES_PASSWORD in .env}"
+volumes:
+  ngep-postgres:

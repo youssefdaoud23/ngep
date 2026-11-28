@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.0 — 2026-11-28
+Opt-in PostgreSQL backend, explicit offline migration with complete row checksums, encrypted vault verification, dedicated schema and separate Compose override. SQLite remains the default. PostgreSQL CI fixture; real installation migration remains operator-controlled.
+
 ## 0.12.0 — 2026-11-28
 Scoped MCP agent keys, expiry/revocation, official SDK stdio bridge, read-only draft tools and human-reviewed draft proposal queue. No direct draft mutation or publication by agents; protected integration references. Additive database migration.
 

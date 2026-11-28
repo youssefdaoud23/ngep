@@ -22,6 +22,8 @@ services:
       NGEP_AI_CLOUD_MODEL: "${NGEP_AI_CLOUD_MODEL:-}"
       NGEP_AI_CLOUD_TOKEN: "${NGEP_AI_CLOUD_TOKEN:-}"
       NGEP_DB: /data/studio.db
+      NGEP_DATABASE_URL: "${NGEP_DATABASE_URL:-}"
+      NGEP_PG_SCHEMA: "${NGEP_PG_SCHEMA:-ngep}"
       NGEP_VAULT_KEY_FILE: /vault/master.key
       NGEP_OIDC_JSON: "${NGEP_OIDC_JSON:-}"
       NGEP_N8N_TARGETS_JSON: "${NGEP_N8N_TARGETS_JSON:-}"

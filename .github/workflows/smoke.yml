@@ -43,3 +43,28 @@ jobs:
       - name: Cleanup test containers
         if: always()
         run: docker compose down -v
+
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ngep
+          POSTGRES_PASSWORD: fixture-db-password
+          POSTGRES_DB: ngep
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ngep -d ngep"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NGEP_TEST_DATABASE_URL: postgresql://ngep:fixture-db-password@127.0.0.1:5432/ngep
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install -r requirements.txt -r requirements-mcp.txt
+      - name: PostgreSQL API and offline migration verification
+        run: python3 -m unittest discover -s tests -v

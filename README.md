@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.12.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.13.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -55,6 +55,10 @@ python3 -m venv .mcp-venv
 Set NGEP_AGENT_URL to your trusted HTTPS origin, NGEP_AGENT_TOKEN_FILE to the absolute path of the token file, and optionally NGEP_AGENT_CA_FILE to your trusted CA bundle. Do not disable certificate validation. Launch command is the absolute path of .mcp-venv/bin/python, with one argument: the absolute path of ngep_mcp.py. Configure those environment variables in your MCP host; do not put the actual token in command arguments or a committed config. For Claude Code, use a local stdio MCP server configuration; for Codex, use a [mcp_servers.ngep] entry in its local config.toml. See MCP.md for examples. No public exposure or forwarding is required.
 
 Tools: list_apps, read_draft, propose_draft. Propose mode still cannot write directly: a developer/admin must open Agent proposals, inspect the proposed/current JSON, and explicitly accept into a draft or reject. Acceptance checks the original draft revision and active credential; nothing is published automatically. Agents cannot execute workflows, use integrations, access records or credentials, or change existing integration bindings. Revocation takes effect for subsequent calls and blocks pending proposal acceptance. Only credential hashes are stored. Draft content can contain sensitive information; grant carefully. Real Claude Code/Codex client acceptance remains pending; CI exercises the standard stdio protocol through the official SDK.
+
+## Optional PostgreSQL backend (0.13)
+
+SQLite remains the default. PostgreSQL 16 is opt-in via a separate Compose override and an explicit offline copy/verification command. Existing IDs, versions, records, jobs, users, audit, favorites, agent proposals and encrypted vault data are preserved. No automatic database migration or fallback. See [DATABASE.md](DATABASE.md) for backups, migration and rollback instructions. Do not switch back after new PostgreSQL writes without a recovery plan.
 
 ## First application
 
@@ -204,7 +208,7 @@ Protect backups as sensitive data. Restore only while stopped, using a validated
 ## Tests
 
 ```sh
-python3 -m pip install -r requirements.txt
+python3 -m pip install -r requirements.txt -r requirements-mcp.txt
 python3 -m unittest discover -s tests -v
 ```
 
