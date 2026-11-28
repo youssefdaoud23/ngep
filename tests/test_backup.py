@@ -1,9 +1,10 @@
 import os,tempfile,unittest
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import backup,database,studio,vault,workflow_store,workflow_runs
+import backup,database,studio,vault,workflow_store,workflow_runs,reusable_blocks
 import native_workflow
 from test_native_workflow import fixture
+from test_reusable_blocks import fixture as block_fixture
 class BackupTest(unittest.TestCase):
     def test_verified_backup_and_non_destructive_staging(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -21,6 +22,10 @@ class BackupTest(unittest.TestCase):
                 claimed=workflow_runs.claim(c);c.commit()
                 workflow_runs.finish(c,claimed,native_workflow.simulate(claimed["graph"],{"amount":1200}));c.commit()
                 receipt=workflow_runs.detail(c,run["id"])
+                c.commit()
+                block=reusable_blocks.create(c,"root","Contact fixture",block_fixture(),"group",studio.validate_schema);c.commit()
+                definition=c.execute("SELECT definition FROM reusable_block_versions WHERE block_id=?",(block["id"],)).fetchone()[0]
+
 
 
                 c.commit()
@@ -39,6 +44,8 @@ class BackupTest(unittest.TestCase):
             try:
                 self.assertEqual(workflow_store.get(restored_db,workflow["id"]),published)
                 self.assertEqual(workflow_runs.detail(restored_db,run["id"]),receipt)
+                self.assertEqual(reusable_blocks.list_blocks(restored_db,"root"),[block])
+                self.assertEqual(restored_db.execute("SELECT definition FROM reusable_block_versions WHERE block_id=?",(block["id"],)).fetchone()[0],definition)
                 self.assertEqual(workflow_store.snapshot(restored_db,workflow["id"],1)["graph"],published["graph"])
             finally:restored_db.close()
 

@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.29.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.30.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Reusable component blocks (0.30)
+
+Select a component or container, then choose **Save as reusable block** in Properties. From **Reusable blocks** in the designer library, choose a saved immutable version and insert it on the current page. The copy has fresh component IDs; undo/redo and normal draft publication apply. The library is private to the signed-in developer/admin account and versions never update existing copies. Save a selected component as a new version explicitly. Portable input, display and layout components are supported. Blocks involving business rules, table mappings, API parameters, action buttons, SAP or live data widgets are rejected rather than losing dependencies. Use only non-confidential component content. Libraries and versions are included in database migration and backup. Desktop library and inspector widths are configurable and remembered locally. The React inspector now handles typed width, tone and size selections.
 
 ## Professional application designer (0.29)
 

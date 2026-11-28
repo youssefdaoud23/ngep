@@ -130,3 +130,9 @@ body[data-screen=designer] .workspace>.canvas{background:var(--surface-canvas);p
 .designer-workspace .canvas-host .node.selected{outline:0}
 .designer-workspace .canvas-host .node-title{min-width:0}
 .designer-workspace .canvas-host .node-kind{flex:0 1 auto}
+
+/* User-owned blocks and adjustable desktop workspace widths. */
+.block-library{width:min(650px,calc(100vw - 24px));max-height:82vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 16px 60px #0004}.block-library::backdrop{background:#10182788}.block-library>p{font-size:13px}.block-library .toolbar h2{margin:0 auto 0 0}.block-library-list{display:grid;gap:9px}.block-card{padding:13px}.block-card-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.block-card-heading h3{margin:0}.block-card .toolbar{margin:10px 0 0}.block-version-row{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--border);gap:8px}.block-version-row:first-child{margin-top:8px}
+.designer-pane-controls{display:flex;gap:10px;align-items:center;margin-left:auto}.designer-pane-controls label{display:flex;gap:5px;align-items:center;margin:0;font-weight:500;font-size:10px}.designer-pane-controls select{width:auto;padding:2px 4px;margin:0;font-size:10px}
+@media(min-width:1351px){body[data-screen=designer] .workspace{grid-template-columns:var(--designer-library-width,228px) minmax(0,1fr) var(--designer-inspector-width,302px)}}
+@media(max-width:1350px){.designer-pane-controls{display:none}}

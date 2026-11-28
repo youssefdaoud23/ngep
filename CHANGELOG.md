@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.0 — 2026-11-28
+Private reusable portable component blocks with immutable versions, fresh IDs on insertion, explicit dependency rejection, undo/redo and cross-application reuse. Adjustable desktop panel widths, persisted local preferences and typed React inspector selections. Additive database tables and migration/backup tests.
+
 ## 0.29.0 — 2026-11-28
 Professional three-pane application designer, compact command toolbar, icon component palette, collapsible outline, React common property inspector, canvas size modes, contextual settings and status footer. Browser regression and synthetic light/dark screenshot capture. No new dependencies or canonical schema changes.
 

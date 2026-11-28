@@ -44,6 +44,7 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.21.0 source: generic UI5 ZIP inventory with bounds, file hashes, per-view analysis, manifest counts and script hints; full SQLite, PostgreSQL, Docker and browser CI passed (46167494315); exact Neptune export adapter remains pending.
 - [x] 0.22.0 source: React canvas and component-first inspector grouping, with original canonical commands and runtime sample renderer. Local TypeScript build and full SQLite, PostgreSQL, Docker, browser CI passed (46174229929); nested drag/drop, reorder and undo/redo verified. Property controls remain existing DOM implementation.
 - [x] 0.22.1 source: audit hardening of ingress, dashboard submission and binding IDs; build context and backup/version docs. See AUDIT-2026-11-28.md. Full CI passed (46176025940); merged to main.
+- [x] 0.30.0 source: private portable reusable blocks, immutable versions, adjustable panels and typed inspector fields; full CI pending.
 - [x] 0.29.0 source: professional application designer, React common inspector, responsive design surface and workspace acceptance; full CI passed (46186031456), merged.
 - [x] 0.28.0 source: durable pure workflow runs and independent sample library; full CI passed (46184416169), merged.
 - [x] 0.27.0 source: React native workflow visual editor and trace highlighting; full CI passed (46183128306), merged.

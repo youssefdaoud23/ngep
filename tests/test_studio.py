@@ -252,6 +252,37 @@ class StudioTest(unittest.TestCase):
         self.publish("/api/apps/"+aid,csrf)
         self.assertEqual(self.request("/api/apps/"+aid+"/runtime")["schema"]["pages"][0]["children"][0]["operation_id"],oid)
 
+    def test_reusable_block_api(self):
+        from test_reusable_blocks import fixture
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        data={"name":"Private contact block","schema":fixture(),"component_id":"group","confirm":True}
+        self.request("/api/blocks",data,None,403)
+        self.request("/api/blocks",{**data,"confirm":False},csrf,400)
+        saved=self.request("/api/blocks",data,csrf,201)
+        base="/api/blocks/"+saved["id"]
+        self.assertIn(saved,self.request("/api/blocks"))
+        first=self.request(base+"/instantiate",{"version":1,"confirm":True},csrf)
+        self.assertEqual(first["count"],3)
+        self.assertEqual(first["node"]["label"],"Contact")
+        f=fixture();f["pages"][0]["children"][0]["label"]="Version two"
+        new={"schema":f,"component_id":"group","expected_version":1,"confirm":True}
+        self.request(base+"/versions",new,csrf,201)
+        self.request(base+"/versions",new,csrf,409)
+        self.assertEqual(self.request(base+"/instantiate",{"version":1,"confirm":True},csrf)["node"]["label"],"Contact")
+        self.assertEqual(self.request(base+"/instantiate",{"version":2,"confirm":True},csrf)["node"]["label"],"Version two")
+        for username,role in [("block-other-dev","developer"),("block-runtime-user","user")]:
+            self.request("/api/admin/users",{"username":username,"password":"block-fixture-password","role":role},csrf,201)
+        for username,role in [("block-other-dev","developer"),("block-runtime-user","user")]:
+            self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            other=self.request("/api/login",{"user":username,"password":"block-fixture-password"})["csrf"]
+            if role=="developer":self.assertEqual(self.request("/api/blocks"),[])
+            else:self.request("/api/blocks",expected=403)
+            status=404 if role=="developer" else 403
+            self.request(base+"/versions",expected=status)
+            self.request(base+"/versions",new,other,status)
+            self.request(base+"/instantiate",{"version":1,"confirm":True},other,status)
+
     def test_saved_native_workflow_lifecycle(self):
         from test_native_workflow import fixture
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
