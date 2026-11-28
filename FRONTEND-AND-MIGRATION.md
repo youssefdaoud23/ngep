@@ -29,3 +29,5 @@ Early increment 0.18.1 implements static standalone UI5 XML analysis and limited
 0.19.0 implementation: React 19 and TypeScript 5 with pinned Vite 7 and npm lockfile; a separate mounted tool pane renders a schema projection and invokes existing designer commands. This first increment is not a complete React rewrite or Puck integration. The application canvas, inspector and runtime remain original until parity tests establish replacement safety.
 
 0.20.0 adds a render-only OpenUI5 comparison for the analyzer's literal subset. The preview uses an opaque-origin browser sandbox, local pinned framework assets and no imported executable source. A future executable legacy runtime still requires a separately isolated origin and a reviewed capability broker; this preview is not that runtime.
+
+0.21.0 adds generic read-only ZIP inventory, bounded in memory with no file extraction or script execution. It classifies files, counts manifest declarations and reports lexical controller hints and per-view findings. Real Neptune package adapters, cross-file model/event mapping and behavior parity remain open.

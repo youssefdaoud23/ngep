@@ -727,4 +727,23 @@ class StudioTest(unittest.TestCase):
         self.request("/api/migration/analyze",payload,ucsrf,403)
         self.request("/api/migration/create",create,ucsrf,403)
 
+    def test_zip_migration_inventory_read_only(self):
+        from test_migration_bundle import bundle, VIEW
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        payload={"archive_b64":bundle([("Main.view.xml",VIEW),("Main.controller.js","fetch('/private')")])}
+        before=len(self.request("/api/apps"))
+        r=self.request("/api/migration/analyze",payload,csrf)
+        self.assertEqual(r["format"],"generic-ui5-zip-inventory-v1")
+        self.assertEqual(len(r["files"]),2);self.assertIsNone(r["candidate"])
+        self.request("/api/migration/create",{**payload,"confirm":True,"source_sha256":r["source_sha256"]},csrf,400)
+        self.request("/api/migration/analyze",{**payload,"source":VIEW},csrf,400)
+        self.request("/api/migration/analyze",{"archive_b64":"invalid"},csrf,400)
+        self.request("/api/migration/analyze",payload,None,403)
+        self.assertEqual(len(self.request("/api/apps")),before)
+        self.request("/api/admin/users",{"username":"zip-runtime","password":"zip-test-password","role":"user"},csrf,201)
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        ucsrf=self.request("/api/login",{"user":"zip-runtime","password":"zip-test-password"})["csrf"]
+        self.request("/api/migration/analyze",payload,ucsrf,403)
+
 if __name__=="__main__": unittest.main()
