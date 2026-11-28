@@ -3,7 +3,7 @@ import argparse,base64,hashlib,json,os,re,secrets,sqlite3,sys
 from pathlib import Path
 import database,vault
 # Dependency order. New persistent tables must be added to this manifest before release.
-TABLES=("apps","versions","submissions","data_tables","data_records","record_links","api_operations","submission_records",
+TABLES=("apps","versions","submissions","data_tables","data_records","record_links","api_operations","submission_records","offline_instance","submission_receipts",
         "automation_jobs","automation_attempts","sap_write_receipts","users","app_grants","audit_events","app_favorites","oidc_links",
         "agent_keys","agent_grants","agent_proposals","vault_meta","vault_providers","vault_integrations")
 IDENT=re.compile(r"[a-z][a-z0-9_]{0,63}")

@@ -23,6 +23,8 @@ class MigrationTest(unittest.TestCase):
                 c.execute("INSERT INTO record_links VALUES(?,?,?)",("r","relation","bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
                 c.execute("INSERT INTO api_operations(id,name,definition) VALUES(?,?,?)",("o","Sample",json.dumps({"method":"GET","name":"Sample","origin":"https://example.com","path":"/","token_alias":""})))
                 c.execute("INSERT INTO submission_records VALUES(?,?)",("s","r"))
+                c.execute("INSERT INTO offline_instance VALUES(1,?)",("fixture-instance",))
+                c.execute("INSERT INTO submission_receipts(id,actor,app_id,request_hash,submission_id,result_json) VALUES(?,?,?,?,?,?)",("receipt-offline","root","a","fixture","s",'{"id":"s"}'))
                 c.execute("INSERT INTO automation_jobs(id,submission_id,target,destination_hash,status,next_at) VALUES(?,?,?,?,?,?)",("j","s","default","hash","delivered",123.456789))
                 c.execute("INSERT INTO automation_attempts(job_id,number,outcome) VALUES(?,?,?)",("j",1,"delivered"))
                 c.execute("INSERT INTO sap_write_receipts(id,actor,service,entity,operation,request_hash,status) VALUES(?,?,?,?,?,?,?)",("receipt","root","ngep-demo","Materials","create","fixture","succeeded"))

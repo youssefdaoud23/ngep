@@ -626,4 +626,30 @@ class StudioTest(unittest.TestCase):
         self.request(p+"/write",create,dcsrf,403)
         self.assertFalse(any(x.get("demo") for x in self.request("/api/sap/services")))
 
+    def test_idempotent_offline_sync(self):
+        import secrets
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        login=self.request("/api/login",{"user":"admin","password":"test-password-only"})
+        csrf=login["csrf"];scope=login["offline_scope"]
+        self.assertEqual(self.request("/api/session")["offline_scope"],scope)
+        schema={"name":"Offline form","schema_version":2,"pages":[{"id":"p","label":"Page","children":[{"id":"f","label":"Note","type":"text","required":True}]}]}
+        aid=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+aid
+        self.publish(p,csrf)
+        b={"version":1,"values":{"f":"offline test"},"request_id":secrets.token_hex(16),"offline_scope":scope}
+        first=self.request(p+"/submit",b,csrf,201)
+        self.assertEqual(self.request(p+"/submit",b,csrf),first)
+        self.request(p+"/submit",{**b,"values":{"f":"changed"}},csrf,400)
+        self.request(p+"/submit",{**b,"request_id":secrets.token_hex(16),"offline_scope":"0"*64},csrf,400)
+        self.publish(p,csrf)
+        self.assertEqual(self.request(p+"/submit",b,csrf),first)
+        self.request(p+"/submit",{**b,"request_id":secrets.token_hex(16)},csrf,409)
+        self.assertEqual(len(self.request(p+"/submissions")),1)
+        uid=self.request("/api/admin/users",{"username":"offline-other","password":"offline-other-password","role":"user"},csrf,201)["id"]
+        self.request("/api/admin/users/"+uid,{"revision":1,"role":"user","enabled":True,"grants":[aid]},csrf)
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        other=self.request("/api/login",{"user":"offline-other","password":"offline-other-password"})
+        self.assertNotEqual(other["offline_scope"],scope)
+        self.request(p+"/submit",b,other["csrf"],400)
+        self.request(p+"/submit",{**b,"offline_scope":other["offline_scope"]},other["csrf"],400)
+
 if __name__=="__main__": unittest.main()

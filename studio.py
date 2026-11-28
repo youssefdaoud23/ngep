@@ -18,6 +18,7 @@ import database
 import data_query
 import sap_demo
 import sap_transactions
+import offline_sync
 DEMO_SERVICE=None
 
 DB = os.getenv("NGEP_DB", "studio.db")
@@ -102,6 +103,7 @@ def initialize_schema(c,recover=True):
     if "draft_revision" not in {r["name"] for r in c.execute("PRAGMA table_info(apps)")}:c.execute("ALTER TABLE apps ADD COLUMN draft_revision INTEGER NOT NULL DEFAULT 1")
     data_query.initialize(c)
     sap_transactions.initialize(c,recover=recover)
+    offline_sync.initialize(c)
     automation.initialize(c,recover=recover)
     identity.initialize(c)
     c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
@@ -115,6 +117,7 @@ def initialize():
     with db() as c:
         database.prepare_backend(c,DB)
         initialize_schema(c)
+        offline_sync.ensure_instance(c)
         VAULT=vault.Vault(c,VAULT_KEY_FILE)
 
 
@@ -623,7 +626,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/agent/"):return self.agent_route(method,path)
         if method=="GET":
             if path=="/health": return self.respond(200,{"status":"ok"})
-            assets={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
+            assets={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/offline.js":("offline.js","text/javascript; charset=utf-8"),"/sw.js":("sw.js","text/javascript; charset=utf-8"),"/manifest.webmanifest":("manifest.webmanifest","application/manifest+json"),"/icon.svg":("icon.svg","image/svg+xml")}
             if path in assets:
                 file,ctype=assets[path]
                 return self.respond(200,(WEB/file).read_bytes(),ctype)
@@ -660,10 +663,13 @@ class Handler(BaseHTTPRequestHandler):
             with db() as c: actor=identity.authenticate(c,u,p,USER,PASSWORD)
             if not actor:return self.respond(401,{"error":"Invalid credentials"})
             sid,csrf=self.issue_session(actor)
-            return self.respond(200,{"csrf":csrf,"user":actor["username"],"role":actor["role"],"bootstrap":actor["id"]=="root"},cookie=self.cookie(sid,28800))
+            with db() as c:scope=offline_sync.scope(c,actor["id"])
+            return self.respond(200,{"csrf":csrf,"user":actor["username"],"role":actor["role"],"bootstrap":actor["id"]=="root","offline_scope":scope},cookie=self.cookie(sid,28800))
         sid,session=self.session()
         if not session: return self.respond(401,{"error":"Sign in required"})
-        if method=="GET" and path=="/api/session": return self.respond(200,{"csrf":session[0],"user":self.actor["username"],"role":self.actor["role"],"bootstrap":self.actor["id"]=="root"})
+        if method=="GET" and path=="/api/session":
+            with db() as c:scope=offline_sync.scope(c,self.actor["id"])
+            return self.respond(200,{"csrf":session[0],"user":self.actor["username"],"role":self.actor["role"],"bootstrap":self.actor["id"]=="root","offline_scope":scope})
         if method=="POST" and not hmac.compare_digest(self.headers.get("X-CSRF-Token","").encode(),session[0].encode()):
             return self.respond(403,{"error":"Invalid CSRF token"})
         if not identity.allowed_route(self.actor["role"],method,path):
@@ -1073,6 +1079,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not identity.permitted(c,self.actor,ident):return self.respond(404,{"error":"Application not found"})
                 latest=c.execute("SELECT published FROM apps WHERE id=?",(ident,)).fetchone()[0]
                 b=self.body()
+                rid,digest,replayed=offline_sync.request(c,self.actor["id"],ident,b)
+                if replayed is not None:return self.respond(200,replayed)
                 if type(b.get("version")) is not int or b["version"]!=version or latest!=version: return self.respond(409,{"error":"Published version changed; reopen runtime"})
                 if not list(input_fields(schema)) and any(n["type"] in ("sap_result","live_metric","bar_chart") for n in all_nodes(schema)):
                     return self.respond(400,{"error":"Read-only data views cannot submit records"})
@@ -1092,6 +1100,7 @@ class Handler(BaseHTTPRequestHandler):
                 if should_queue:
                     state,job_id=automation.enqueue(c,submission,schema.get("workflow_target","default"),workflow_targets(c))
                     c.execute("UPDATE submissions SET delivery=? WHERE id=?",(state,submission))
+                offline_sync.record(c,rid,self.actor["id"],ident,digest,{"id":submission,"delivery":state,"record_id":record_id,"job_id":job_id})
                 c.commit()
             else: return self.respond(404,{"error":"Not found"})
         return self.respond(201,{"id":submission,"delivery":state,"record_id":record_id,"job_id":job_id})
