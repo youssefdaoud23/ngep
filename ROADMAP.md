@@ -1,19 +1,52 @@
-# Roadmap
+# NGEP delivery roadmap
 
-- [x] 0.1 source: Docker, persistent app drafts, component designer, preview, publish, authenticated runtime, submissions, optional n8n webhook.
-- [ ] 0.1 acceptance: execute automated tests and verify Docker install on home server.
-- [x] 0.2 source: multi-page designer, nested sections and columns, richer input components, property editing and cross-container drag/drop; backwards-compatible runtime.
-- [ ] 0.2 follow-up: React/Puck evaluation, richer data bindings and component event model.
-- [x] 0.3 source: logical typed table designer, record create/edit/archive, optimistic revision checks, form-to-table bindings and read-only runtime grids.
-- [ ] 0.3 follow-up: schema evolution, filtering, relationships, PostgreSQL, roles and audit logging.
-- [x] 0.4 source: operator-allowlisted REST operations, authenticated tester, JSON response rendering and GET runtime component.
-- [ ] 0.4 follow-up: dynamic parameters, OAuth, secret vault, external data mapping and API action events.
-- [x] 0.5 source: NGEP branding, named n8n targets, durable outbox, attempt history and explicit retries; optional bounded automatic retries for idempotent targets.
-- [ ] 0.5 follow-up: n8n management API, inbound triggers and execution completion reconciliation.
-- [x] 0.7 source: SAP OData V2/V4 metadata discovery, entity/property explorer, read-only runtime data grids and fixture tests.
-- [ ] 0.7 follow-up: real SAP acceptance, pagination, filtering, principal propagation and controlled transactional writes.
-- [x] 0.6 source: configured Ollama and compatible cloud provider, validated AI form proposals, human review and atomic draft/table creation.
-- [x] 0.6.1 source: named AI providers, native Claude, OpenAI Responses and Gemini adapters.
-- [ ] 0.6 follow-up: real-model acceptance, iterative editing, prompt templates, usage monitoring, richer event model.
-- [ ] Later: version promotion, export/import, environments, Git integration, security hardening.
-- [ ] Later: mobile/PWA, offline synchronization, multi-tenant isolation and enterprise readiness.
+Goal: an independent, self-hosted, AI-flexible enterprise application platform. Neptune is a capability benchmark, not a code source or a claim of parity. The releases below are engineering milestones, not promises of production readiness.
+
+## Release policy
+
+- Keep main deployable. Preserve application IDs, immutable published schemas, records, workflow jobs, and the existing Compose volume. Back up before migrations; verify rollback/restore. Never delete data to upgrade.
+- Every release must have API tests, browser acceptance and Docker health checks. Use fixtures for external systems, then separately record real-system acceptance. A fixture is not live-system certification.
+- Authentication and authorization are enforced on the server. No unrestricted code execution, broad external credentials, or public exposure before their explicit security gates. Never commit secrets or proprietary vendor code.
+- Document operator actions, limitations, migration steps, negative tests and acceptance evidence. Do not use feature count as a parity score.
+
+## Delivered foundation (source and automated acceptance)
+
+- [x] 0.1–0.1.1: Docker, private-LAN boundary, drafts, publishing and authenticated runtime.
+- [x] 0.2: multi-page/nested visual editor and schema v2.
+- [x] 0.3: typed logical tables, records, form bindings.
+- [x] 0.4: allowlisted REST API tester and GET runtime widgets.
+- [x] 0.5–0.5.1: NGEP branding, durable n8n outbox, retry/history, volume migration.
+- [x] 0.6–0.6.1: reviewed AI form/table generation, Ollama, Claude, OpenAI, Gemini and compatible models.
+- [x] 0.7: read-only SAP OData V2/V4 metadata and entity discovery, app widgets.
+- [x] 0.7 latest CI: API, JS, Docker and browser regression (run 46140487425).
+- [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
+
+## Planned releases in order
+
+| Release | Scope | Exit criteria |
+| --- | --- | --- |
+| 0.8 | Enterprise identity, users, role-based access, app assignments, audit, credential management | Role/endpoint negative tests, disabled sessions revoked, no cross-app data access, secret-safe audit, encrypted credential storage and rotation test. Split into patches if necessary. |
+| 0.9 | Professional visual designer, responsive components, reusable layouts, drag/drop, design tokens | Representative app parity with prior schemas; accessible keyboard editor, rich responsive runtime, reusable components, browser tests. |
+| 0.10 | Business logic, events, conditions, validation, navigation, typed API parameters, workflow orchestration | Declarative bounded actions and authorization, preview/debug, tests for failures, idempotency and prohibited actions. No arbitrary code by default. |
+| 0.11 | App launchpad, categories, search, favorites, assigned apps | Role-aware launchpad, direct-link authorization, mobile-friendly runtime, no draft exposure. |
+| 0.12 | NGEP MCP for coding agents | Scoped credentials, read and draft tools, explicit write authorization, no secret disclosure or automatic publication; Claude Code/Codex smoke tests. |
+| 0.13 | PostgreSQL, relations, query builder, schema evolution, external DB connectors | Tested SQLite-to-Postgres migration preserving IDs, versions and records; rollback rehearsal; bounded queries and permissions; concurrent load tests. |
+| 0.14 | SAP transactional integration | Real authorized SAP sandbox, CSRF/session handling, read/write allowlists, least privilege, concurrency and idempotency, audit and negative tests; principal propagation/SSO where supported. |
+| 0.15 | Mobile/PWA, offline data and sync | Offline queue, encrypted local storage where feasible, conflict policy, retry/deduplication, access revocation and device tests. |
+| 0.16 | Project packaging, Git, dev/test/prod environments, transports, rollback | Export/import with dependency resolution, no secrets, deterministic manifests, promotion approval and recoverable rollback. |
+| 0.17 | Reliability, performance and security hardening | Threat model, dependency/SBOM review, penetration testing, load/soak tests, backup/restore drills, monitoring, operational runbook. |
+| 1.0 | Production-ready release candidate | Acceptance on representative real workflows, independent security review, supported deployment, upgrade/rollback, operational documentation and agreed performance/reliability targets. No claim of Neptune parity without evidence. |
+
+## Follow-up capabilities tracked across milestones
+
+- Identity: SSO/OIDC, per-object authorization, service identities and tenant isolation; production TLS and session protection.
+- Data: filters, relationships, schema evolution, reporting, export, access policy at record/field level.
+- APIs: OAuth lifecycle, secure credential manager, parameter bindings, pagination, action events, governed egress.
+- Automation: n8n management integration, inbound events, execution completion reconciliation, dead-letter handling and license review.
+- AI: UI provider manager, encrypted API keys, model validation, iterative draft editing, prompt templates, usage budgets, provider acceptance, MCP without shell access.
+- SAP: real service compatibility, transactional test cases and SAP authorization mapping. Native ABAP/Fiori coverage remains a separate research track.
+- Packaging: license selection and third-party license inventory, template catalog and marketplace only after governance.
+
+## Current milestone: v0.8
+
+Start with a deny-by-default server-side permission model, managed local accounts, explicit app grants, scoped runtime data access and request audit. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. Next patch adds encrypted credential management and provider UI, followed by SSO and stronger audit/revocation tests.
