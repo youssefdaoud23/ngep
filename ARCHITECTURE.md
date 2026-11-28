@@ -68,6 +68,9 @@ The service worker only handles explicitly allowlisted public static files. Devi
 ## Package and version lifecycle (0.16)
 Canonical SHA-256 JSON packages include validated application schema and transitive logical table definitions only. External operations, workflow delivery, SAP targets and credentials are not transferred. Import is a single transaction that remaps all table IDs to new empty tables and validates relations/bindings before creating a draft. Published version rollback appends an exact old immutable snapshot as a new version, with current dependency checks and optimistic draft revision; no records or history removed.
 
+## Operational assurance (0.17)
+Public-on-LAN liveness and minimal readiness endpoints, admin-only aggregate process diagnostics and automation-state counts. Offline SQLite backup holds the instance maintenance lock, uses the SQLite backup API, verifies paired vault and all encrypted entries, integrity/foreign-key checks and file hashes; restore stages into an absent private directory only. PostgreSQL backup remains operator-managed. No public deployment or production-readiness claim.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 

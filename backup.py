@@ -57,7 +57,7 @@ def copy_private(src,dst):
     finally:os.close(sfd)
 def create(source,key_path,dest):
     source=Path(source);key_path=Path(key_path);dest=Path(dest)
-    if not source.is_file():raise ValueError("SQLite source does not exist")
+    if not source.is_file() or not stat.S_ISREG(source.lstat().st_mode):raise ValueError("SQLite source must be an existing regular file")
     if Path(str(key_path)+".next").exists():raise ValueError("Resolve pending vault rotation first")
     with database.maintenance_guard(source,"","ngep"):
         database.require_sqlite(source)

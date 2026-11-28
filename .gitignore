@@ -18,3 +18,8 @@ node_modules/
 
 *.backend.json
 *.backend.json.*.tmp
+
+# Never commit database/key snapshots
+backups/
+*.vault-key
+*.instance-lock

@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.16.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.17.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -131,6 +131,10 @@ NGEP_AI_PROVIDERS_JSON='{"claude":{"kind":"anthropic","model":"YOUR_CLAUDE_MODEL
 Provider kinds: anthropic (native Messages), openai (Chat Completions), openai-responses (Responses), gemini (OpenAI-compatible Google API), ollama, compatible (custom origin and optional path ending /chat/completions). Compatible servers may set token_parameter to max_tokens or max_completion_tokens and json_mode false if unsupported. All providers support token_limit (512–16384); local context is currently capped at 8192. The legacy Ollama/cloud settings still work. Model availability and JSON support depend on the provider. Select any configured model in NGEP AI without another restart. Keys are not exposed to browsers. Cloud prompts require explicit confirmation for every generation.
 
 Claude Code and Codex CLI are separate coding agents. They can work on this Git repository using their own official authentication. NGEP does not import subscription session tokens, run agents with shell access or embed these CLIs. Direct API keys are the supported application integration; API charges are separate from any chat subscription.
+
+## Operations and backup verification (0.17)
+
+Administration → Diagnostics reports readiness, backend type, process counters, overload/audit failures and automation delivery states without request payloads or secrets. `/health` is liveness; `/ready` checks database initialization and is used by Compose. The offline SQLite backup utility verifies checksums, SQLite integrity, foreign keys and authenticated vault ciphertext and stages restoration only into a new directory. Backups contain sensitive records and the master key; keep them protected and off-host. PostgreSQL backup/restore remains a separate operator procedure. See [OPERATIONS.md](OPERATIONS.md) and [SECURITY.md](SECURITY.md) for backup, recovery and outstanding production gates.
 
 ## Application packaging and version rollback (0.16)
 

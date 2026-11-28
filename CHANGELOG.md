@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.0 — 2026-11-28
+Database-backed readiness, redacted administrative diagnostics and private offline SQLite snapshot, checksum/vault verification and non-overwriting restore staging. Operational runbook and threat model. Production security/load/recovery acceptance remains pending.
+
 ## 0.16.0 — 2026-11-28
 Deterministic application bundles, empty-table dependency remapping, explicitly disconnected integrations, reviewed imports, version history and exact immutable snapshot rollback as a new version. No destructive data rollback.
 

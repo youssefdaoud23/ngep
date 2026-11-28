@@ -35,7 +35,9 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.14.0 source: isolated OData V4 transaction simulator, CSRF sessions, conditional updates and durable receipts; fixture CI passed (46157922481).
 - [ ] 0.14 real SAP sandbox acceptance: explicitly deferred by operator; no real write enablement. Continue independent milestones.
 - [x] 0.15.0 source: installable PWA static shell, encrypted device-only submission outbox, account-bound idempotent synchronization; fixture CI passed (46158467194).
-- [x] 0.16.0 source: deterministic portable app packages, isolated empty-table imports, immutable-version history and rollback; CI pending.
+- [x] 0.16.0: deterministic portable app packages, isolated empty-table imports, immutable-version history and rollback; CI passed (46158898594).
+- [x] 0.17.0 source: readiness, redacted diagnostics, SQLite backup verification and safe restore staging; CI pending.
+- [ ] 0.17 remaining: independent penetration test, production load/soak tests, PostgreSQL disaster recovery rehearsal, dependency inventory/review, external monitoring and actual deployment acceptance.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 
 ## Planned releases in order
@@ -64,7 +66,7 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - SAP: real service compatibility, transactional test cases and SAP authorization mapping. Native ABAP/Fiori coverage remains a separate research track.
 - Packaging: license selection and third-party license inventory, template catalog and marketplace only after governance.
 
-## Current milestone: v0.16
+## Current milestone: v0.17
 
 Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault added in 0.8.2; TLS and offline master-key rotation in 0.8.3. OIDC foundation added in 0.8.4. Real IdP acceptance, provider logout synchronization and stronger audit/revocation tests remain.
 
