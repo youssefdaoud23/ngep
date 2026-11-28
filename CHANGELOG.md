@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.0 — 2026-11-28
+Deterministic application bundles, empty-table dependency remapping, explicitly disconnected integrations, reviewed imports, version history and exact immutable snapshot rollback as a new version. No destructive data rollback.
+
 ## 0.15.0 — 2026-11-28
 Installable static PWA shell and opt-in encrypted local form outbox, explicit authenticated synchronization, duplicate protection, version and account checks. No authenticated caching or automatic sending.
 

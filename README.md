@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.15.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.16.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -131,6 +131,10 @@ NGEP_AI_PROVIDERS_JSON='{"claude":{"kind":"anthropic","model":"YOUR_CLAUDE_MODEL
 Provider kinds: anthropic (native Messages), openai (Chat Completions), openai-responses (Responses), gemini (OpenAI-compatible Google API), ollama, compatible (custom origin and optional path ending /chat/completions). Compatible servers may set token_parameter to max_tokens or max_completion_tokens and json_mode false if unsupported. All providers support token_limit (512–16384); local context is currently capped at 8192. The legacy Ollama/cloud settings still work. Model availability and JSON support depend on the provider. Select any configured model in NGEP AI without another restart. Keys are not exposed to browsers. Cloud prompts require explicit confirmation for every generation.
 
 Claude Code and Codex CLI are separate coding agents. They can work on this Git repository using their own official authentication. NGEP does not import subscription session tokens, run agents with shell access or embed these CLIs. Direct API keys are the supported application integration; API charges are separate from any chat subscription.
+
+## Application packaging and version rollback (0.16)
+
+From a saved application open Versions and packages. Export deterministic JSON from a published snapshot or saved draft, with referenced empty table definitions and dependency references. Packages do not include records, credentials, endpoints, API operation definitions, audit logs or workflow executions. Workflow delivery is disabled and REST/SAP bindings are cleared with requirements listed for manual configuration. Review hardcoded schema text before sharing. Import app package creates a new draft and separate empty tables with remapped relationships, never overwrites existing apps or data. Checksums detect accidental corruption, not malicious authorship. Inspect historical published schemas and restore one as a new monotonically increasing version; this replaces the saved draft, revalidates current dependency configuration, preserves historical grid column permissions and does not roll back data. See PACKAGES.md.
 
 ## Mobile and offline submissions (0.15)
 
