@@ -74,3 +74,5 @@ h1{font-size:28px;letter-spacing:-.04em;font-weight:680}h2{font-size:17px;letter
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 
 .migration-input{max-width:760px;margin-bottom:18px}.migration-issue{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:start;gap:5px 12px;border-top:1px solid var(--border);padding:10px 0}.migration-issue>small{grid-column:2;overflow-wrap:anywhere}.migration-issue>.pill,.migration-blocker{justify-self:start}.migration-blocker{display:inline-block;background:#fce4e6;color:#a32935;border-radius:20px;font-size:12px;padding:4px 9px;font-weight:650}:root[data-theme=dark] .migration-blocker{background:#542a35;color:#ffc0c7}
+
+.designer-toolbar{background:var(--surface);border-color:var(--border)}
