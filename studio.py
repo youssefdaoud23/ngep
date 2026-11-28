@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from contextlib import contextmanager
+import api_designer
 
 DB = os.getenv("DXP_DB", "studio.db")
 USER = os.getenv("DXP_ADMIN_USER", "admin")
@@ -12,11 +13,15 @@ SECURE = os.getenv("DXP_SECURE_COOKIE", "false").lower() == "true"
 HOOK = os.getenv("N8N_WEBHOOK_URL", "")
 TOKEN = os.getenv("N8N_WEBHOOK_TOKEN", "")
 WEB = Path(__file__).parent / "web"
+try:
+    API_ORIGINS, API_TOKENS = api_designer.config()
+except ValueError as exc:
+    raise SystemExit("Invalid API configuration: "+str(exc))
 SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
 LEGACY_TYPES = {"text", "textarea", "number", "checkbox", "heading"}
 INPUT_TYPES = {"text", "textarea", "number", "checkbox", "email", "date", "select"}
-STATIC_TYPES = {"heading", "paragraph", "divider", "data_table"}
+STATIC_TYPES = {"heading", "paragraph", "divider", "data_table", "api_result"}
 CONTAINER_TYPES = {"section", "columns"}
 TYPES = INPUT_TYPES | STATIC_TYPES | CONTAINER_TYPES
 MAX_NODES = 100
@@ -71,6 +76,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS data_tables(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, columns_json TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS data_records(id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES data_tables(id), values_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, archived INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS records_table_idx ON data_records(table_id,archived,created,id);
+        CREATE TABLE IF NOT EXISTS api_operations(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, definition TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS submission_records(submission_id TEXT PRIMARY KEY REFERENCES submissions(id), record_id TEXT NOT NULL UNIQUE REFERENCES data_records(id));
         """)
 
@@ -113,6 +119,13 @@ def validate_schema(value):
             if not isinstance(options,list) or not 1<=len(options)<=50: raise ValueError("Select requires 1–50 options")
             clean["options"]=[text(v,100,"option") for v in options]
             if len(set(clean["options"]))!=len(options): raise ValueError("Duplicate select option")
+        if kind=="api_result":
+            operation_id=f.get("operation_id","")
+            if not isinstance(operation_id,str) or (operation_id and not re.fullmatch(r"[a-f0-9]{24}",operation_id)): raise ValueError("Invalid API operation ID")
+            clean["operation_id"]=operation_id
+            path=f.get("data_path","")
+            if not isinstance(path,str) or len(path)>200 or (path and not re.fullmatch(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*",path)): raise ValueError("Invalid JSON data path")
+            clean["data_path"]=path
         if kind=="data_table":
             table_id=f.get("table_id","")
             if not isinstance(table_id,str) or (table_id and not re.fullmatch(r"[a-f0-9]{24}",table_id)): raise ValueError("Invalid table ID")
@@ -262,8 +275,18 @@ def all_nodes(schema):
             if f["type"] in CONTAINER_TYPES: yield from visit(f["children"])
     for p in schema.get("pages",[]): yield from visit(p["children"])
 
+def get_operation(c,ident):
+    row=c.execute("SELECT * FROM api_operations WHERE id=?",(ident,)).fetchone()
+    return {"id":row["id"],**json.loads(row["definition"]),"created":row["created"]} if row else None
+
 def check_bindings(c,schema,publishing=False):
     for node in all_nodes(schema):
+        if node["type"]=="api_result":
+            ident=node.get("operation_id","")
+            if not ident and not publishing: continue
+            operation=get_operation(c,ident)
+            if not operation or operation["method"]!="GET": raise ValueError("Select a GET operation for each API result")
+            if publishing: api_designer.validate_operation(operation,API_ORIGINS,API_TOKENS)
         if node["type"]=="data_table":
             ident=node.get("table_id","")
             if not ident and not publishing: continue
@@ -383,6 +406,31 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and path=="/api/logout":
             with LOCK: SESSIONS.pop(sid,None)
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if method=="GET" and path=="/api/connections/config":
+            return self.respond(200,{"origins":API_ORIGINS,"token_aliases":sorted(API_TOKENS)})
+        if path=="/api/connections":
+            with db() as c:
+                if method=="GET":
+                    return self.respond(200,[{"id":r["id"],**json.loads(r["definition"]),"created":r["created"]} for r in c.execute("SELECT * FROM api_operations ORDER BY name")])
+                operation=api_designer.validate_operation(self.body(),API_ORIGINS,API_TOKENS)
+                c.execute("BEGIN IMMEDIATE")
+                if c.execute("SELECT count(*) FROM api_operations").fetchone()[0]>=100: raise ValueError("Maximum 100 API operations")
+                if c.execute("SELECT 1 FROM api_operations WHERE name=?",(operation["name"],)).fetchone(): return self.respond(409,{"error":"Operation name already exists"})
+                ident=secrets.token_hex(12)
+                c.execute("INSERT INTO api_operations(id,name,definition) VALUES(?,?,?)",(ident,operation["name"],json.dumps(operation)))
+                c.commit()
+                return self.respond(201,{"id":ident})
+        operation_match=re.fullmatch(r"/api/connections/([a-f0-9]{24})(?:/(run))?",path)
+        if operation_match:
+            ident,action=operation_match.groups()
+            with db() as c: operation=get_operation(c,ident)
+            if not operation: return self.respond(404,{"error":"Operation not found"})
+            if method=="GET" and not action: return self.respond(200,operation)
+            if method=="POST" and action=="run":
+                body=self.body()
+                if operation["method"]!="GET" and body.get("confirm") is not True: return self.respond(400,{"error":"Explicit confirmation required for non-GET operations"})
+                return self.respond(200,api_designer.execute(operation,body.get("body"),API_ORIGINS,API_TOKENS))
+            return self.respond(405,{"error":"Method not supported"})
         if path=="/api/tables":
             with db() as c:
                 if method=="GET":

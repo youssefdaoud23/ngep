@@ -1,14 +1,30 @@
 import json, os, subprocess, sys, tempfile, time, unittest, urllib.request, urllib.error, http.cookiejar, socket, http.client
 from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
+
+class MockAPI(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path=='/redirect':
+            self.send_response(302); self.send_header('Location','http://169.254.169.254/'); self.end_headers(); return
+        data=json.dumps({'value':[{'name':'Sample'}]}).encode(); self.send_response(200); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data)
+    def do_POST(self):
+        data=self.rfile.read(int(self.headers.get('Content-Length','0'))); self.send_response(201); self.end_headers(); self.wfile.write(data)
+    def log_message(self,*args): pass
 
 class StudioTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp=tempfile.TemporaryDirectory()
+        cls.mock=ThreadingHTTPServer(("127.0.0.1",0),MockAPI)
+        cls.mock_origin="http://127.0.0.1:"+str(cls.mock.server_port)
+        threading.Thread(target=cls.mock.serve_forever,daemon=True).start()
+        cls.addClassCleanup(cls.mock.server_close)
+        cls.addClassCleanup(cls.mock.shutdown)
         with socket.socket() as s:
             s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
         cls.base=f"http://127.0.0.1:{port}"
-        env=dict(os.environ,DXP_DB=str(Path(cls.tmp.name)/"test.db"),DXP_ADMIN_USER="admin",DXP_ADMIN_PASSWORD="test-password-only",PORT=str(port),DXP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",DXP_ALLOWED_NETWORKS="192.168.1.0/24")
+        env=dict(os.environ,DXP_DB=str(Path(cls.tmp.name)/"test.db"),DXP_ADMIN_USER="admin",DXP_ADMIN_PASSWORD="test-password-only",PORT=str(port),DXP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",DXP_ALLOWED_NETWORKS="192.168.1.0/24",DXP_API_ALLOWED_ORIGINS=cls.mock_origin,DXP_API_TOKENS_JSON='{"sample":"test-token-only"}')
         cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1]/"studio.py")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.addClassCleanup(cls.stop)
@@ -178,5 +194,33 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(self.request(ap+"/submissions")[0]["record_id"],s["record_id"])
         schema["data_binding"]["mapping"]["q"]="material"
         self.request(ap,schema,csrf,400)
+
+    def test_api_designer(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.request("/api/connections",expected=401)
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        config=self.request("/api/connections/config")
+        self.assertEqual(config,{"origins":[self.mock_origin],"token_aliases":["sample"]})
+        op={"name":"Read sample","origin":self.mock_origin,"method":"GET","path":"/sample"}
+        self.request("/api/connections",op,expected=403)
+        for invalid in ({"origin":"http://169.254.169.254"},{"path":"//other/path"},{"token_alias":"sample"},{"method":"TRACE"}):
+            self.request("/api/connections",{**op,**invalid},csrf,400)
+        oid=self.request("/api/connections",op,csrf,201)["id"]
+        self.request("/api/connections",op,csrf,409)
+        result=self.request("/api/connections/"+oid+"/run",{"body":None},csrf)
+        self.assertEqual(result["data"],{"value":[{"name":"Sample"}]})
+        self.assertEqual(result["status"],200)
+        self.request("/api/connections/"+oid+"/run",{"body":{}},csrf,400)
+        redirect=self.request("/api/connections",{**op,"name":"Redirect","path":"/redirect"},csrf,201)["id"]
+        self.assertEqual(self.request("/api/connections/"+redirect+"/run",{},csrf)["status"],302)
+        post=self.request("/api/connections",{**op,"name":"Create sample","method":"POST"},csrf,201)["id"]
+        self.request("/api/connections/"+post+"/run",{"body":{"a":1}},csrf,400)
+        self.assertEqual(self.request("/api/connections/"+post+"/run",{"body":{"a":1},"confirm":True},csrf)["data"],{"a":1})
+        schema={"name":"Live data","schema_version":2,"pages":[{"id":"p","label":"Page","children":[{"id":"r","type":"api_result","label":"Result","operation_id":post,"data_path":"value"}]}]}
+        self.request("/api/apps",schema,csrf,400)
+        schema["pages"][0]["children"][0]["operation_id"]=oid
+        aid=self.request("/api/apps",schema,csrf,201)["id"]
+        self.request("/api/apps/"+aid+"/publish",{},csrf)
+        self.assertEqual(self.request("/api/apps/"+aid+"/runtime")["schema"]["pages"][0]["children"][0]["operation_id"],oid)
 
 if __name__=="__main__": unittest.main()

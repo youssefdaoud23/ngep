@@ -1,0 +1,92 @@
+"""Operator-allowlisted, direct REST transport. No client-controlled headers or redirects."""
+import http.client, ipaddress, json, os, re, socket, ssl, time
+from urllib.parse import urlsplit
+
+METHODS={"GET","POST","PUT","PATCH","DELETE"}
+MAX_RESPONSE=262144
+
+def origin(raw):
+    if not isinstance(raw,str) or not raw or len(raw)>300 or any(ord(ch)<33 or ord(ch)>126 for ch in raw):
+        raise ValueError("Invalid API origin")
+    p=urlsplit(raw)
+    if p.scheme not in ("http","https") or not p.hostname or p.username is not None or p.password is not None or p.path not in ("","/") or p.query or p.fragment:
+        raise ValueError("Use an HTTP(S) origin without a path, credentials or query")
+    host=p.hostname.lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}",host): raise ValueError("Use an IPv4 address or DNS name")
+    port=p.port or (443 if p.scheme=="https" else 80)
+    if not 1<=port<=65535: raise ValueError("Invalid port")
+    return p.scheme+"://"+host+(":"+str(port) if port!=(443 if p.scheme=="https" else 80) else "")
+
+def config():
+    origins=tuple(dict.fromkeys(origin(v.strip()) for v in os.getenv("DXP_API_ALLOWED_ORIGINS","").split(",") if v.strip()))
+    tokens=json.loads(os.getenv("DXP_API_TOKENS_JSON","{}") or "{}")
+    if not isinstance(tokens,dict) or any(not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}",k) or not isinstance(v,str) or not v or len(v)>4096 or any(ord(ch)<33 or ord(ch)>126 for ch in v) for k,v in tokens.items()):
+        raise ValueError("Invalid API token configuration")
+    return origins,tokens
+
+def validate_operation(body,origins,tokens):
+    name,method,path=body.get("name"),body.get("method"),body.get("path")
+    if not isinstance(name,str) or not name.strip() or len(name)>100: raise ValueError("Invalid operation name")
+    if not isinstance(method,str) or method not in METHODS: raise ValueError("Invalid HTTP method")
+    dest=origin(body.get("origin"))
+    if dest not in origins: raise ValueError("Origin is not operator-approved")
+    if not isinstance(path,str) or not path.startswith("/") or path.startswith("//") or len(path)>2048 or "\\" in path or "#" in path or any(ord(ch)<33 or ord(ch)>126 for ch in path):
+        raise ValueError("Use a relative URL path beginning with / (encode spaces)")
+    token=body.get("token_alias","")
+    if not isinstance(token,str) or (token and token not in tokens): raise ValueError("Unknown token alias")
+    if token and not dest.startswith("https://"): raise ValueError("Bearer tokens require HTTPS")
+    return {"name":name.strip(),"origin":dest,"method":method,"path":path,"token_alias":token}
+
+def safe_address(value):
+    a=ipaddress.IPv4Address(value)
+    # Explicitly approved RFC1918/loopback or public IPv4 only; no metadata/link-local,
+    # multicast, unspecified, carrier-grade NAT or other reserved ranges.
+    return not (a.is_multicast or a.is_unspecified or a.is_link_local or a.is_reserved) and (a.is_global or a.is_loopback or any(a in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
+
+def execute(op,body,origins,tokens):
+    op=validate_operation(op,origins,tokens)
+    method=op["method"]
+    if method=="GET" and body is not None: raise ValueError("GET does not accept a body")
+    if body is not None and not isinstance(body,(dict,list)): raise ValueError("JSON request body must be an object or array")
+    payload=None if body is None else json.dumps(body,allow_nan=False,ensure_ascii=False).encode()
+    if payload is not None and len(payload)>65536: raise ValueError("Request body exceeds 64 KiB")
+    dest=urlsplit(op["origin"])
+    port=dest.port or (443 if dest.scheme=="https" else 80)
+    connection=None
+    started=time.monotonic()
+    try:
+        # Resolve once and pin the socket to a validated IPv4 address. HTTPS still
+        # uses the configured DNS name for SNI and certificate verification.
+        ips=list(dict.fromkeys(info[4][0] for info in socket.getaddrinfo(dest.hostname,port,socket.AF_INET,socket.SOCK_STREAM)))
+        if not ips or not all(safe_address(ip) for ip in ips): raise ValueError("API destination resolves to a prohibited address")
+        if dest.scheme=="https":
+            connection=http.client.HTTPSConnection(dest.hostname,port,timeout=8,context=ssl.create_default_context())
+        else:
+            connection=http.client.HTTPConnection(dest.hostname,port,timeout=8)
+        connection._create_connection=lambda address,timeout=None,source_address=None: socket.create_connection((ips[0],port),timeout,source_address)
+        headers={"Accept":"application/json","Accept-Encoding":"identity","Connection":"close"}
+        if payload is not None: headers["Content-Type"]="application/json"
+        if op["token_alias"]: headers["Authorization"]="Bearer "+tokens[op["token_alias"]]
+        connection.request(method,op["path"],body=payload,headers=headers)
+        response=connection.getresponse()
+        # Never follow redirects or expose upstream headers.
+        chunks=[]; size=0
+        while True:
+            if time.monotonic()-started>15: raise TimeoutError()
+            chunk=response.read1(min(16384,MAX_RESPONSE+1-size))
+            if not chunk: break
+            chunks.append(chunk);size+=len(chunk)
+            if size>MAX_RESPONSE: raise ValueError("API response exceeds 256 KiB")
+        data=b"".join(chunks)
+        if not data: result=None
+        else:
+            try: result=json.loads(data,parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Invalid JSON")))
+            except (ValueError,UnicodeError,RecursionError): raise ValueError("API response is not valid JSON")
+            # Reject nonfinite numbers created by huge exponents as well.
+            try: json.dumps(result,allow_nan=False)
+            except (ValueError,RecursionError): raise ValueError("Invalid JSON response")
+        return {"status":response.status,"ok":200<=response.status<300,"elapsed_ms":round((time.monotonic()-started)*1000),"data":result}
+    except (OSError,http.client.HTTPException):
+        raise ValueError("API connection failed or timed out") from None
+    finally:
+        if connection: connection.close()

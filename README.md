@@ -1,6 +1,6 @@
 # DXP Studio
 
-An independent, self-hosted low-code application studio. Version 0.3.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.4.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -46,6 +46,19 @@ Existing 0.1 drafts automatically open as a single page in the editor; the conve
 5. Publish and submit: the typed record and existing submission history are committed together. An invalid record rolls back both. The submission history retains a link to its structured record. n8n delivery remains best-effort after commit.
 
 Tables are shared among this single administrator's apps. Table definitions are immutable for now (create a new table instead of altering a schema); records have stable IDs. Limit: 100 tables, 30 columns per table, 64 KiB per record, 50 records per list page. The runtime grid is read-only and shows the newest 50; edits and archive are in Database. This is a logical table catalog backed by SQLite JSON records, not an arbitrary SQL designer or external database connector. Existing applications and submissions are preserved through additive startup migrations. Keep a backup before upgrading.
+
+## API Designer
+
+Add approved origins to .env (comma-separated, no path), for example:
+
+```ini
+DXP_API_ALLOWED_ORIGINS=https://api.example.com,http://192.168.1.20:5678
+DXP_API_TOKENS_JSON='{"erp":"REPLACE_WITH_YOUR_TOKEN"}'
+```
+
+These are examples, not live services. Leave both empty if you do not need external APIs. Never commit credentials. Apply with docker compose up -d. The origin must be reachable from the container; localhost refers to the container, not the host. Bearer tokens require HTTPS. Open API Designer, create an operation with an approved origin, HTTP method and relative path/query. Test GET or explicitly confirm each non-GET request with optional JSON body. Operations are immutable; create another to change a definition. In App Designer add an API result component, select a GET operation and optionally specify a dot-separated JSON data path (e.g. value or d.results). Preview/run and click Load API data. Arrays of objects display as a table; other JSON displays as text. No automatic write operations from runtime yet.
+
+Outbound connections are disabled by default, operator-allowlisted, direct IPv4, no redirects, no arbitrary request headers, 64 KiB request and 256 KiB response caps, TLS certificate verification and DNS address pinning. Only approve trusted destinations; approving an origin allows authenticated admins to call paths on it, and its responses may contain sensitive data. HTTP without tokens is available for trusted LAN testing. Credentials use environment aliases, not database or browser storage; there is no secret vault yet. JSON-only, fixed paths/query, no OAuth, dynamic input parameters, pagination or persistent API response cache. Request timeouts are best-effort; not a hardened egress gateway. Existing n8n and LAN binding are unchanged.
 
 ## Optional n8n integration
 

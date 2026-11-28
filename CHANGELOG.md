@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.0 — 2026-11-28
+API Designer: reusable immutable REST operations, explicit operator origin allowlist, optional HTTPS bearer token aliases, JSON tester with confirmation for mutations, live GET application component and JSON path selection. Additive SQLite migration and API fixture tests. Fixed explicit accessibility labels on database selectors. Existing configuration and records preserved; outbound APIs disabled unless configured.
+
 ## 0.3.0 — 2026-11-28
 Database workspace with typed logical tables and record management, optimistic revision checking, archive without hard deletion, application form mappings and runtime data grids. Atomic structured record and submission persistence with a durable link between the two. Additive SQLite migration. Previous browser CI failed because ubuntu-latest selected Ubuntu 26.04, unsupported by pinned Playwright; pin Ubuntu 24.04 and make Compose credentials available to cleanup. No change to network settings or existing n8n installation.
 
