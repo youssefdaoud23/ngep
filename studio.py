@@ -1,7 +1,7 @@
 import os, json, sqlite3, secrets, time, hmac, threading, re, ipaddress, datetime
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from contextlib import contextmanager
 
@@ -16,7 +16,7 @@ SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
 LEGACY_TYPES = {"text", "textarea", "number", "checkbox", "heading"}
 INPUT_TYPES = {"text", "textarea", "number", "checkbox", "email", "date", "select"}
-STATIC_TYPES = {"heading", "paragraph", "divider"}
+STATIC_TYPES = {"heading", "paragraph", "divider", "data_table"}
 CONTAINER_TYPES = {"section", "columns"}
 TYPES = INPUT_TYPES | STATIC_TYPES | CONTAINER_TYPES
 MAX_NODES = 100
@@ -68,6 +68,9 @@ def initialize():
         CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, name TEXT NOT NULL, draft TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS versions(app_id TEXT NOT NULL REFERENCES apps(id), version INTEGER NOT NULL, schema TEXT NOT NULL, PRIMARY KEY(app_id,version));
         CREATE TABLE IF NOT EXISTS submissions(id TEXT PRIMARY KEY, app_id TEXT NOT NULL, version INTEGER NOT NULL, values_json TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, delivery TEXT NOT NULL, FOREIGN KEY(app_id,version) REFERENCES versions(app_id,version));
+        CREATE TABLE IF NOT EXISTS data_tables(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, columns_json TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS data_records(id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES data_tables(id), values_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, archived INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS records_table_idx ON data_records(table_id,archived,created,id);
         """)
 
 def validate_schema(value):
@@ -109,6 +112,10 @@ def validate_schema(value):
             if not isinstance(options,list) or not 1<=len(options)<=50: raise ValueError("Select requires 1–50 options")
             clean["options"]=[text(v,100,"option") for v in options]
             if len(set(clean["options"]))!=len(options): raise ValueError("Duplicate select option")
+        if kind=="data_table":
+            table_id=f.get("table_id","")
+            if not isinstance(table_id,str) or (table_id and not re.fullmatch(r"[a-f0-9]{24}",table_id)): raise ValueError("Invalid table ID")
+            clean["table_id"]=table_id
         if kind=="paragraph":
             clean["content"]=text(f.get("content",""),2000,"paragraph",True)
         if kind in CONTAINER_TYPES:
@@ -134,7 +141,18 @@ def validate_schema(value):
         children=page.get("children")
         if not isinstance(children,list) or len(children)>MAX_NODES: raise ValueError("Invalid page children")
         clean.append({"id":ident,"label":label,"children":[node(f,1) for f in children]})
-    return {**base,"schema_version":2,"pages":clean}
+    result={**base,"schema_version":2,"pages":clean}
+    binding=value.get("data_binding")
+    if binding is not None:
+        if not isinstance(binding,dict): raise ValueError("Invalid data binding")
+        table_id,mapping=binding.get("table_id"),binding.get("mapping")
+        if not isinstance(table_id,str) or not re.fullmatch(r"[a-f0-9]{24}",table_id) or not isinstance(mapping,dict) or len(mapping)>MAX_NODES:
+            raise ValueError("Invalid data binding")
+        fields={f["id"] for f in input_fields(result)}
+        if any(k not in fields or not isinstance(v,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}",v) for k,v in mapping.items()) or len(set(mapping.values()))!=len(mapping):
+            raise ValueError("Invalid or duplicate field mapping")
+        result["data_binding"]={"table_id":table_id,"mapping":mapping}
+    return result
 
 def input_fields(schema):
     def visit(nodes):
@@ -172,6 +190,96 @@ def validate_values(schema, values):
                 except ValueError: raise ValueError("Invalid date")
         out[key]=v
     return out
+
+COLUMN_TYPES={"text","number","boolean","date","email"}
+COMPATIBLE={"text":{"text","textarea","select","email"},"number":{"number"},"boolean":{"checkbox"},"date":{"date"},"email":{"email"}}
+
+def validate_table(body):
+    name,cols=body.get("name"),body.get("columns")
+    if not isinstance(name,str) or not name.strip() or len(name)>100: raise ValueError("Invalid table name")
+    if not isinstance(cols,list) or not 1<=len(cols)<=30: raise ValueError("Use 1–30 columns")
+    seen=set(); clean=[]
+    for col in cols:
+        if not isinstance(col,dict): raise ValueError("Invalid column")
+        key,label,kind=col.get("key"),col.get("label"),col.get("type")
+        if not isinstance(key,str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}",key) or key in seen: raise ValueError("Column keys must be unique lowercase identifiers (1–40 characters)")
+        if not isinstance(label,str) or not label.strip() or len(label)>100 or not isinstance(kind,str) or kind not in COLUMN_TYPES: raise ValueError("Invalid column label or type")
+        seen.add(key); clean.append({"key":key,"label":label.strip(),"type":kind,"required":col.get("required") is True})
+    return name.strip(),clean
+
+def table_info(row):
+    return {"id":row["id"],"name":row["name"],"columns":json.loads(row["columns_json"]),"created":row["created"]}
+
+def get_table(c,ident):
+    row=c.execute("SELECT * FROM data_tables WHERE id=?",(ident,)).fetchone()
+    return table_info(row) if row else None
+
+def validate_record(table,values):
+    if not isinstance(values,dict): raise ValueError("Invalid record")
+    columns={col["key"]:col for col in table["columns"]}
+    if set(values)-set(columns): raise ValueError("Unknown column")
+    out={}
+    for key,col in columns.items():
+        v=values.get(key)
+        if v is None or v=="":
+            if col["required"]: raise ValueError(col["label"]+" is required")
+            out[key]=None; continue
+        kind=col["type"]
+        if kind=="boolean":
+            if type(v) is not bool: raise ValueError("Invalid boolean")
+        elif kind=="number":
+            if type(v) not in (int,float) or not -1e15<=v<=1e15: raise ValueError("Invalid number")
+        else:
+            if not isinstance(v,str) or len(v)>10000: raise ValueError("Invalid text")
+            if col["required"] and not v.strip(): raise ValueError(col["label"]+" is required")
+            if kind=="email" and (len(v)>254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",v)): raise ValueError("Invalid email")
+            if kind=="date":
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",v): raise ValueError("Invalid date")
+                datetime.date.fromisoformat(v)
+        out[key]=v
+    # Bound storage and list response size even if individual columns are valid.
+    if len(json.dumps(out,ensure_ascii=False).encode())>65536: raise ValueError("Record exceeds 64 KiB")
+    return out
+
+def record_info(row):
+    return {"id":row["id"],"revision":row["revision"],"created":row["created"],"updated":row["updated"],"values":json.loads(row["values_json"])}
+
+def list_records(c,table_id,offset=0):
+    rows=c.execute("SELECT * FROM data_records WHERE table_id=? AND archived=0 ORDER BY created DESC,id DESC LIMIT 51 OFFSET ?",(table_id,offset)).fetchall()
+    return {"records":[record_info(r) for r in rows[:50]],"has_more":len(rows)>50,"offset":offset}
+
+def insert_record(c,table,values):
+    values=validate_record(table,values)
+    ident=secrets.token_hex(16)
+    c.execute("INSERT INTO data_records(id,table_id,values_json) VALUES(?,?,?)",(ident,table["id"],json.dumps(values,ensure_ascii=False)))
+    return ident
+
+def all_nodes(schema):
+    def visit(nodes):
+        for f in nodes:
+            yield f
+            if f["type"] in CONTAINER_TYPES: yield from visit(f["children"])
+    for p in schema.get("pages",[]): yield from visit(p["children"])
+
+def check_bindings(c,schema,publishing=False):
+    for node in all_nodes(schema):
+        if node["type"]=="data_table":
+            ident=node.get("table_id","")
+            if not ident and not publishing: continue
+            if not get_table(c,ident): raise ValueError("Select a valid table for each data table component")
+    binding=schema.get("data_binding")
+    if not binding: return
+    table=get_table(c,binding["table_id"])
+    if not table: raise ValueError("Unknown binding table")
+    fields={f["id"]:f for f in input_fields(schema)}
+    columns={col["key"]:col for col in table["columns"]}
+    for key,col in binding["mapping"].items():
+        if col not in columns or key not in fields or fields[key]["type"] not in COMPATIBLE[columns[col]["type"]]:
+            raise ValueError("Incompatible field mapping")
+    if publishing:
+        if not binding["mapping"]: raise ValueError("Map at least one field before publishing")
+        missing=[col["label"] for col in table["columns"] if col["required"] and col["key"] not in binding["mapping"].values()]
+        if missing: raise ValueError("Map required columns: "+", ".join(missing))
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -274,10 +382,54 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and path=="/api/logout":
             with LOCK: SESSIONS.pop(sid,None)
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if path=="/api/tables":
+            with db() as c:
+                if method=="GET":
+                    return self.respond(200,[table_info(r) for r in c.execute("SELECT * FROM data_tables ORDER BY name")])
+                name,columns=validate_table(self.body())
+                c.execute("BEGIN IMMEDIATE")
+                if c.execute("SELECT count(*) FROM data_tables").fetchone()[0]>=100: raise ValueError("Maximum 100 tables")
+                if c.execute("SELECT 1 FROM data_tables WHERE name=?",(name,)).fetchone(): return self.respond(409,{"error":"Table name already exists"})
+                ident=secrets.token_hex(12)
+                c.execute("INSERT INTO data_tables(id,name,columns_json) VALUES(?,?,?)",(ident,name,json.dumps(columns)))
+                c.commit()
+                return self.respond(201,{"id":ident})
+        table_match=re.fullmatch(r"/api/tables/([a-f0-9]{24})(?:/records(?:/([a-f0-9]{32})(?:/(archive))?)?)?",path)
+        if table_match:
+            ident,record_id,action=table_match.groups()
+            with db() as c:
+                table=get_table(c,ident)
+                if not table: return self.respond(404,{"error":"Table not found"})
+                if path=="/api/tables/"+ident:
+                    if method=="GET": return self.respond(200,table)
+                    return self.respond(405,{"error":"Table definitions are immutable in this version"})
+                if method=="GET" and not record_id:
+                    offset=int(parse_qs(urlsplit(self.path).query).get("offset",["0"])[0])
+                    if not 0<=offset<=100000: raise ValueError("Invalid offset")
+                    return self.respond(200,list_records(c,ident,offset))
+                if method!="POST": return self.respond(405,{"error":"Method not supported"})
+                body=self.body()
+                c.execute("BEGIN IMMEDIATE")
+                if not record_id:
+                    rid=insert_record(c,table,body.get("values"))
+                    c.commit()
+                    return self.respond(201,{"id":rid})
+                row=c.execute("SELECT * FROM data_records WHERE id=? AND table_id=? AND archived=0",(record_id,ident)).fetchone()
+                if not row: return self.respond(404,{"error":"Record not found"})
+                if type(body.get("revision")) is not int or body["revision"]!=row["revision"]:
+                    return self.respond(409,{"error":"Record changed; reload before editing"})
+                if action=="archive":
+                    c.execute("UPDATE data_records SET archived=1,revision=revision+1,updated=CURRENT_TIMESTAMP WHERE id=?",(record_id,))
+                else:
+                    values=validate_record(table,body.get("values"))
+                    c.execute("UPDATE data_records SET values_json=?,revision=revision+1,updated=CURRENT_TIMESTAMP WHERE id=?",(json.dumps(values,ensure_ascii=False),record_id))
+                c.commit()
+                return self.respond(200,{"ok":True,"revision":row["revision"]+1})
         if path=="/api/apps":
             with db() as c:
                 if method=="GET": return self.respond(200,[dict(r) for r in c.execute("SELECT id,name,published FROM apps ORDER BY name,id")])
                 schema=validate_schema(self.body()); ident=secrets.token_hex(12)
+                check_bindings(c,schema)
                 c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",(ident,schema["name"],json.dumps(schema)))
             return self.respond(201,{"id":ident})
         match=re.fullmatch(r"/api/apps/([a-f0-9]{24})(?:/(publish|runtime|submit|submissions))?",path)
@@ -289,12 +441,14 @@ class Handler(BaseHTTPRequestHandler):
             if method=="GET" and action is None: return self.respond(200,{"id":ident,"draft":json.loads(app["draft"]),"published":app["published"]})
             if method=="POST" and action is None:
                 schema=validate_schema(self.body())
+                check_bindings(c,schema)
                 c.execute("UPDATE apps SET name=?,draft=? WHERE id=?",(schema["name"],json.dumps(schema),ident))
                 c.commit()
                 return self.respond(200,{"ok":True})
             if method=="POST" and action=="publish":
                 c.execute("BEGIN IMMEDIATE")
                 app=c.execute("SELECT * FROM apps WHERE id=?",(ident,)).fetchone()
+                check_bindings(c,json.loads(app["draft"]),publishing=True)
                 version=app["published"]+1
                 c.execute("INSERT INTO versions VALUES(?,?,?)",(ident,version,app["draft"]))
                 c.execute("UPDATE apps SET published=? WHERE id=?",(version,ident))
@@ -313,6 +467,12 @@ class Handler(BaseHTTPRequestHandler):
                 b=self.body()
                 if type(b.get("version")) is not int or b["version"]!=version or latest!=version: return self.respond(409,{"error":"Published version changed; reopen runtime"})
                 values=validate_values(schema,b.get("values"))
+                record_id=None
+                binding=schema.get("data_binding")
+                if binding:
+                    table=get_table(c,binding["table_id"])
+                    if not table: raise ValueError("Binding table not found")
+                    record_id=insert_record(c,table,{column:values[field] for field,column in binding["mapping"].items()})
                 submission=secrets.token_hex(16)
                 state="pending" if schema["workflow"] else "disabled"
                 c.execute("INSERT INTO submissions(id,app_id,version,values_json,delivery) VALUES(?,?,?,?,?)",(submission,ident,version,json.dumps(values),state))
@@ -321,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
         if state=="pending":
             state=deliver({"app_id":ident,"version":version,"submission_id":submission,"values":values})
             with db() as c: c.execute("UPDATE submissions SET delivery=? WHERE id=?",(state,submission))
-        return self.respond(201,{"id":submission,"delivery":state})
+        return self.respond(201,{"id":submission,"delivery":state,"record_id":record_id})
 
 if __name__=="__main__":
     if len(PASSWORD)<12 or PASSWORD=="change-me-before-start": raise SystemExit("Set a unique DXP_ADMIN_PASSWORD of at least 12 characters")

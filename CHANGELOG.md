@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0 — 2026-11-28
+Database workspace with typed logical tables and record management, optimistic revision checking, archive without hard deletion, application form mappings and runtime data grids. Atomic structured record and submission persistence. Additive SQLite migration. Previous browser CI failed because ubuntu-latest selected Ubuntu 26.04, unsupported by pinned Playwright; pin Ubuntu 24.04 and make Compose credentials available to cleanup. No change to network settings or existing n8n installation.
+
 ## 0.2.0 — 2026-11-28
 Multi-page application designer, nested sections and two-column layouts, drag/drop between containers and pages, editable input properties, dropdown, date, email, paragraph and divider components, multi-page preview and runtime. Backward-compatible schema v2 and server-side validation with integration tests. No database migration or network configuration change. React/Puck and dynamic data bindings remain future work.
 

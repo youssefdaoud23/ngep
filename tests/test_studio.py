@@ -136,4 +136,46 @@ class StudioTest(unittest.TestCase):
         deep["pages"][0]["children"]=nodes
         with self.assertRaises(ValueError): validate_schema(deep)
 
+    def test_data_tables_binding_and_records(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.request("/api/tables",expected=401)
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        definition={"name":"Inventory","columns":[{"key":"material","label":"Material","type":"text","required":True},{"key":"qty","label":"Quantity","type":"number","required":True},{"key":"active","label":"Active","type":"boolean","required":True}]}
+        self.request("/api/tables",definition,expected=403)
+        table=self.request("/api/tables",definition,csrf,201)["id"]
+        self.request("/api/tables",definition,csrf,409)
+        p="/api/tables/"+table
+        self.request(p+"/records",{"values":{"material":"A","qty":True,"active":False}},csrf,400)
+        rid=self.request(p+"/records",{"values":{"material":"A","qty":2,"active":False}},csrf,201)["id"]
+        self.assertEqual(self.request(p+"/records")["records"][0]["values"]["active"],False)
+        self.request(p+"/records/"+rid,{"revision":1,"values":{"material":"B","qty":3,"active":True}},csrf)
+        self.request(p+"/records/"+rid,{"revision":1,"values":{"material":"C","qty":3,"active":True}},csrf,409)
+        self.request(p+"/records/"+rid+"/archive",{"revision":2},csrf)
+        self.assertEqual(self.request(p+"/records")["records"],[])
+        schema={"name":"Bound inventory","schema_version":2,"pages":[{"id":"page","label":"Page","children":[
+            {"id":"m","type":"text","label":"Material","required":True},
+            {"id":"q","type":"number","label":"Quantity","required":True},
+            {"id":"a","type":"checkbox","label":"Active"},
+            {"id":"grid","type":"data_table","label":"Records","table_id":table}
+        ]}],"data_binding":{"table_id":table,"mapping":{"m":"material","q":"qty"}}}
+        aid=self.request("/api/apps",schema,csrf,201)["id"]
+        ap="/api/apps/"+aid
+        self.request(ap+"/publish",{},csrf,400)
+        schema["data_binding"]["mapping"]["a"]="active"
+        self.request(ap,schema,csrf)
+        self.assertEqual(self.request(ap+"/publish",{},csrf)["version"],1)
+        self.assertEqual(self.request(ap+"/runtime")["schema"]["data_binding"],schema["data_binding"])
+        invalid={"m":"   ","q":4,"a":False}
+        self.request(ap+"/submit",{"version":1,"values":invalid},csrf,400)
+        self.assertEqual(self.request(p+"/records")["records"],[])
+        self.assertEqual(self.request(ap+"/submissions"),[])
+        s=self.request(ap+"/submit",{"version":1,"values":{"m":"C","q":4,"a":False}},csrf,201)
+        self.assertIsNotNone(s["record_id"])
+        rows=self.request(p+"/records")["records"]
+        self.assertEqual(rows[0]["id"],s["record_id"])
+        self.assertEqual(rows[0]["values"],{"material":"C","qty":4,"active":False})
+        self.assertEqual(len(self.request(ap+"/submissions")),1)
+        schema["data_binding"]["mapping"]["q"]="material"
+        self.request(ap,schema,csrf,400)
+
 if __name__=="__main__": unittest.main()

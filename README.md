@@ -1,6 +1,6 @@
 # DXP Studio
 
-An independent, self-hosted low-code application studio. Version 0.2.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.3.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -36,6 +36,16 @@ ssh -L 8099:127.0.0.1:8099 user@your-server
 5. Edit the draft again: published version stays unchanged until you publish it again.
 
 Existing 0.1 drafts automatically open as a single page in the editor; the conversion is written only when you save. Old published versions and submissions are retained and readable. No database migration is required. Limits: 20 pages, 100 total components, four component nesting levels. This is a dependency-free designer, not yet a React/Puck implementation. The runtime is a multi-page form, not an arbitrary code/app runtime.
+
+## Database designer and bindings
+
+1. From Applications, open Database and create a table. Define unique lowercase column keys and types (text, number, boolean, date, email). Required boolean columns accept both Yes and No.
+2. Open a table to add, edit, or archive records. Edits use revision checks to prevent silent overwrites. Archived records stay in SQLite; recovery UI is not yet provided.
+3. In an application designer, choose Save submissions to table in Properties. Select each input component and map it to a compatible column. Map all required columns before publishing.
+4. Add a Data table component, select a table in its Properties, and preview or run the app to display the latest records.
+5. Publish and submit: the typed record and existing submission history are committed together. An invalid record rolls back both. n8n delivery remains best-effort after commit.
+
+Tables are shared among this single administrator's apps. Table definitions are immutable for now (create a new table instead of altering a schema); records have stable IDs. Limit: 100 tables, 30 columns per table, 64 KiB per record, 50 records per list page. The runtime grid is read-only and shows the newest 50; edits and archive are in Database. This is a logical table catalog backed by SQLite JSON records, not an arbitrary SQL designer or external database connector. Existing applications and submissions are preserved through additive startup migrations. Keep a backup before upgrading.
 
 ## Optional n8n integration
 

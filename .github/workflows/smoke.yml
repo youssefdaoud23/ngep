@@ -7,7 +7,10 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      DXP_ADMIN_PASSWORD: temporary-ci-password-only
+      DXP_BIND: 127.0.0.1
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -16,9 +19,6 @@ jobs:
       - name: JavaScript syntax
         run: node --check web/studio.js
       - name: Docker build and health
-        env:
-          DXP_ADMIN_PASSWORD: temporary-ci-password-only
-          DXP_BIND: 127.0.0.1
         run: |
           docker compose up -d --build --wait
           curl --fail http://127.0.0.1:8099/health
