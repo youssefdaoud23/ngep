@@ -5,3 +5,8 @@ Read README, ARCHITECTURE, ROADMAP and CHANGELOG first. Keep changes small and t
 ## Development machine cleanup
 
 Use disposable, project-specific temporary checkouts, virtual environments, browser installations and download caches on personal development devices. Set pip, npm and Playwright caches inside the disposable workspace where possible. Before ending a development session, verify tests are stopped and all useful changes are safely pushed, then remove only the project-owned test downloads, caches, fixtures and scratch files. Never remove shared caches or unrelated user files; document any retained files or blockers. Treat existing Neptune installations and source folders as read-only references; never copy proprietary implementation code, credentials or customer data into NGEP.
+
+
+## Session continuity
+
+Read PROGRESS.md alongside ROADMAP.md before any new work. Verify the recorded remote commit and pull requests. Do not repeat completed milestones, or claim a branch is deployed or merged without evidence. At each meaningful handoff update PROGRESS.md with verified commit/PR/CI IDs, tests, current limitations, exact next action and cleanup status. Put the checkpoint in GitHub and update the Joe MCP task record when available. Use a fresh disposable checkout for each session; never rely on a retained test directory.
