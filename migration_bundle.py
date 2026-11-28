@@ -197,5 +197,6 @@ def combine_views(views,name,validate_schema):
             for n in page["nodes"]:remap_preview(n)
             preview_pages.append(page)
     if preview_count>160:raise ValueError("Combined preview limit")
+    migration_analyzer.preview_limits({"pages":preview_pages})
     candidate=validate_schema({"name":name.strip(),"schema_version":2,"workflow":False,"pages":pages})
     return candidate,{"format":"ngep-ui5-preview-v1","pages":preview_pages},mappings

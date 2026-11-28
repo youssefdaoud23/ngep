@@ -1065,18 +1065,20 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if "convert_views" in body:raise ValueError("Literal ZIP conversion requires an archive")
                 report=migration_analyzer.analyze(body.get("source"),body.get("name"),validate_schema)
+            report["review_sha256"]=migration_analyzer.review_digest(report)
             if path.endswith("/analyze"):
                 report["ui5_available"]=ui5_assets.available(WEB)
                 return self.respond(200,report)
             if body.get("confirm") is not True or body.get("source_sha256")!=report["source_sha256"]:raise ValueError("Analyze the source and explicitly confirm creation")
             if report["candidate"] is None:raise ValueError("Migration has unresolved blockers; no application created")
+            if body.get("review_sha256")!=report["review_sha256"]:raise ValueError("Migration review changed or is missing; analyze the exact candidate again")
             schema=report["candidate"];ident=secrets.token_hex(12)
             with db() as c:
                 c.execute("BEGIN IMMEDIATE")
                 check_bindings(c,schema)
                 c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",(ident,schema["name"],json.dumps(schema)))
                 c.commit()
-            return self.respond(201,{"id":ident,"source_sha256":report["source_sha256"],"certified":False})
+            return self.respond(201,{"id":ident,"source_sha256":report["source_sha256"],"review_sha256":report["review_sha256"],"certified":False})
         if method=="POST" and path=="/api/packages/import":
             body=self.body()
             with db() as c:

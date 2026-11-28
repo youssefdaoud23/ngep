@@ -3,7 +3,7 @@
 Never executes source, resolves URLs, loads controllers or interprets bindings.
 Only blocker-free candidates may become native NGEP drafts; that is not parity.
 """
-import hashlib,re
+import hashlib,json,re
 import xml.etree.ElementTree as ET
 from xml.parsers import expat
 
@@ -20,6 +20,34 @@ EVENTS={"press","change","liveChange","select","selectionChange","submit","searc
 def split(tag):
     if tag.startswith("{"):return tuple(tag[1:].split("}",1))
     return "",tag
+
+def review_digest(report):
+    """Bind confirmation to the exact server-derived review, not just source bytes."""
+    if report["candidate"] is None:
+        return None
+    payload = {key: report[key] for key in ("format", "source_sha256", "candidate", "controls", "issues", "ui5_preview")}
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(("ngep-migration-review-v1\n" + canonical).encode("ascii")).hexdigest()
+
+
+def preview_limits(model):
+    """Match the sandbox renderer's UTF-16 length, nesting and count limits."""
+    def length(value):
+        return len(value.encode("utf-16-le")) // 2
+    count=0
+    def walk(node,depth):
+        nonlocal count
+        count+=1
+        if depth>4 or count>160:raise ValueError("Preview exceeds control/depth limits")
+        for key,value in node["props"].items():
+            if isinstance(value,str) and length(value)>(2000 if key=="text" else 160):
+                raise ValueError("Preview literal exceeds UTF-16 length limit")
+        for child in node["children"]:walk(child,depth+1)
+    if not 1<=len(model["pages"])<=20:raise ValueError("Preview page limit")
+    for page in model["pages"]:
+        if length(page["title"])>100:raise ValueError("Preview page title exceeds UTF-16 length limit")
+        for node in page["nodes"]:walk(node,1)
+
 
 def bounded_xml(source):
     # Use Expat's explicit DTD rejection and bounded callbacks, not an
@@ -61,7 +89,7 @@ def analyze(source,name,validate_schema):
         out["format"]="unsupported"
         issue("blocker","/","unknown_root","Expected a sap.ui.core.mvc.View XML document.")
         return out
-    used=set();source_ids={};paths={}
+    used=set();source_ids={};paths={};parents={ch:parent for parent in root.iter() for ch in parent}
     def scan(node,path):
         paths[id(node)]=path
         raw=node.get("id")
@@ -119,6 +147,9 @@ def analyze(source,name,validate_schema):
     def control(node):
         ns,kind=split(node.tag);path=paths[id(node)]
         if ns==M and kind in ("content","items"):
+            parent=parents.get(node)
+            if parent is None or (kind=="items" and split(parent.tag)!=(M,"VBox")) or (kind=="content" and split(parent.tag) not in ((M,"Page"),(MVC,"View"))):
+                issue("blocker",path,"invalid_aggregation","Aggregation does not belong to its parent control")
             check(node,set())
             return [x for child in node for x in control(child)]
         if ns!=M or kind not in CONTROL_TYPES:
@@ -144,6 +175,8 @@ def analyze(source,name,validate_schema):
             associate=labels.get(id(node))
             default=label(node,node.get("id") or kind) if kind=="CheckBox" else node.get("id") or kind
             n["label"]=label(associate,default) if associate is not None else default
+            if kind=="CheckBox" and associate is not None and literal(node,"text").strip() and literal(node,"text").strip()!=n["label"]:
+                issue("blocker",path,"checkbox_label_loss","Separate checkbox text and associated label cannot both be preserved in one native field")
             if associate is None and kind!="CheckBox":issue("warning",path,"label_added","NGEP adds a generated field label; verify visual appearance")
             n["required"]=boolean(node,"required") or (associate is not None and boolean(associate,"required"))
             if kind=="Input":
@@ -202,6 +235,7 @@ def analyze(source,name,validate_schema):
         try:
             out["candidate"]=validate_schema({"name":name.strip(),"schema_version":2,"workflow":False,"pages":pages})
             out["ui5_preview"]=preview_model(preview_pages,paths,source_ids)
+            preview_limits(out["ui5_preview"])
         except ValueError as e:
             out["candidate"]=None;out["ui5_preview"]=None;issue("blocker","/View","schema_validation",str(e))
     return out

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.23.1 — 2026-11-28
+Require exact migration review fingerprints, reject unsupported aggregation and checkbox label loss, align preview limits with sandbox renderer; extend migration fixture tests. No database changes.
+
 ## 0.23.0 — 2026-11-28
 Opt-in literal multi-view ZIP conversion with deterministic per-file ID remapping, combined preview, explicit dependency blockers and checksum-confirmed draft creation. Default ZIP analysis remains read-only. Full CI passed (46176341440); real Neptune behavior parity remains unverified.
 
