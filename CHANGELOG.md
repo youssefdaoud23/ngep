@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.0 — 2026-11-28
+Published application launchpad, categories, search, personal favorites, versioned descriptions/icons and authenticated deep links. Runtime users start in their assigned app catalog. Additive migration.
+
 ## 0.10.1 — 2026-11-28
 Runtime action buttons and bounded typed field-to-GET-query bindings, explicit immutable operation query allowlists, encoding and fixed-query protection. Existing operations remain compatible.
 

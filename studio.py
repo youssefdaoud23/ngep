@@ -99,6 +99,7 @@ def initialize():
         if "draft_revision" not in {r["name"] for r in c.execute("PRAGMA table_info(apps)")}:c.execute("ALTER TABLE apps ADD COLUMN draft_revision INTEGER NOT NULL DEFAULT 1")
         automation.initialize(c)
         identity.initialize(c)
+        c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
         oidc.initialize(c)
         VAULT=vault.Vault(c,VAULT_KEY_FILE)
 
@@ -210,6 +211,12 @@ def validate_schema(value):
             entry["layout"]=page["layout"]
         clean.append(entry)
     result={**base,"schema_version":2,"pages":clean}
+    if "launchpad" in value:
+        meta=value["launchpad"]
+        if not isinstance(meta,dict):raise ValueError("Invalid launchpad metadata")
+        icon=meta.get("icon","app")
+        if icon not in ("app","form","chart","people","inventory","finance","settings"):raise ValueError("Invalid launchpad icon")
+        result["launchpad"]={"category":text(meta.get("category",""),60,"category",True),"description":text(meta.get("description",""),300,"description",True),"icon":icon}
     if "theme" in value:
         theme=value["theme"]
         if not isinstance(theme,dict):raise ValueError("Invalid app theme")
@@ -830,6 +837,29 @@ class Handler(BaseHTTPRequestHandler):
                     c.commit()
                     return self.respond(200,{"ok":True})
             return self.respond(405,{"error":"Method not supported"})
+        if method=="GET" and path=="/api/launchpad":
+            with db() as c:
+                rows=c.execute("""SELECT a.id,a.published,v.schema, EXISTS(SELECT 1 FROM app_favorites f WHERE f.actor_id=? AND f.app_id=a.id) AS favorite
+                    FROM apps a JOIN versions v ON v.app_id=a.id AND v.version=a.published
+                    WHERE ?!='user' OR EXISTS(SELECT 1 FROM app_grants g WHERE g.user_id=? AND g.app_id=a.id)
+                    ORDER BY a.id""",(self.actor["id"],self.actor["role"],self.actor["id"]))
+                apps=[]
+                for r in rows:
+                    schema=json.loads(r["schema"]);meta=schema.get("launchpad",{})
+                    apps.append({"id":r["id"],"name":schema["name"],"published":r["published"],"category":meta.get("category") or "Uncategorized","description":meta.get("description",""),"icon":meta.get("icon","app"),"favorite":bool(r["favorite"])})
+                return self.respond(200,sorted(apps,key=lambda a:(not a["favorite"],a["name"].casefold(),a["id"])))
+        favorite_match=re.fullmatch(r"/api/launchpad/([a-f0-9]{24})/favorite",path)
+        if method=="POST" and favorite_match:
+            ident=favorite_match.group(1);body=self.body();favorite=body.get("favorite")
+            if type(favorite) is not bool:raise ValueError("Favorite must be true or false")
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                if not c.execute("SELECT 1 FROM apps WHERE id=? AND published>0",(ident,)).fetchone() or not identity.permitted(c,self.actor,ident):
+                    return self.respond(404,{"error":"Application not found"})
+                if favorite:c.execute("INSERT OR IGNORE INTO app_favorites VALUES(?,?)",(self.actor["id"],ident))
+                else:c.execute("DELETE FROM app_favorites WHERE actor_id=? AND app_id=?",(self.actor["id"],ident))
+                c.commit()
+            return self.respond(200,{"favorite":favorite})
         if path=="/api/apps":
             with db() as c:
                 if method=="GET":

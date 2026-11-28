@@ -50,6 +50,9 @@ Validated bounded rule list in schema-v2 with typed conditions, deterministic vi
 ## Runtime events (0.10.1)
 Allowlisted GET query names declared by immutable API operations; published widget maps names to validated always-visible form inputs. Encoded parameters cannot override fixed queries or destinations. Action buttons invoke only existing local navigation/reset/submit/refresh operations. No user code or unrestricted external mutations.
 
+## Launchpad (0.11)
+Published snapshot metadata, scoped list query, account-specific persistent favorites and authenticated runtime deep links. No access inferred from favorite or link. Metadata versioned with published app, no draft information in launchpad. Additive table only.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 

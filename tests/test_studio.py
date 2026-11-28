@@ -462,4 +462,28 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(data,{"fixed":["yes"],"q":["a&fixed=no"]})
         self.request(p+"/widget",{"version":1,"node_id":"result","parameters":{"other":"secret"}},csrf,400)
 
+    def test_launchpad_published_metadata_and_favorites(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        schema={"name":"Launchpad app","schema_version":2,"pages":[{"id":"p","label":"Page","children":[]}],"launchpad":{"category":"Operations","description":"Published description","icon":"inventory"}}
+        aid=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+aid
+        self.assertNotIn(aid,[x["id"] for x in self.request("/api/launchpad")])
+        self.publish(p,csrf)
+        self.save_draft(p,{**schema,"name":"Private draft rename","launchpad":{"description":"private draft"}},csrf)
+        row=next(a for a in self.request("/api/launchpad") if a["id"]==aid)
+        self.assertEqual(row["description"],"Published description");self.assertEqual(row["name"],"Launchpad app")
+        self.request("/api/launchpad/"+aid+"/favorite",{"favorite":True},csrf)
+        self.assertTrue(next(a for a in self.request("/api/launchpad") if a["id"]==aid)["favorite"])
+        uid=self.request("/api/admin/users",{"username":"launchpad-test","password":"launchpad-password","role":"user"},csrf,201)["id"]
+        self.request("/api/admin/users/"+uid,{"revision":1,"role":"user","enabled":True,"grants":[aid]},csrf)
+        admin=self.client;self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        token=self.request("/api/login",{"user":"launchpad-test","password":"launchpad-password"})["csrf"]
+        self.assertEqual(self.request("/api/launchpad"),[{**row,"favorite":False}])
+        self.request("/api/launchpad/"+"0"*24+"/favorite",{"favorite":True},token,404)
+        self.request("/api/launchpad/"+aid+"/favorite",{"favorite":True},expected=403)
+        self.request("/api/launchpad/"+aid+"/favorite",{"favorite":True},token)
+        self.assertTrue(self.request("/api/launchpad")[0]["favorite"])
+        self.client=admin
+        self.request("/api/admin/users/"+uid,{"revision":2,"role":"user","enabled":True,"grants":[]},csrf)
+
 if __name__=="__main__": unittest.main()

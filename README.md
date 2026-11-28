@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.10.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.11.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -38,6 +38,10 @@ Draft saves use optimistic revision checks and save-and-publish is atomic. If tw
 ## Business rules (0.10)
 
 Open Business rules in the visual designer. Define show/hide conditions, conditional required fields, rejection messages or a single condition controlling whether the configured submission workflow runs. Comparisons are typed and bounded, with no arbitrary script execution. Source fields must remain visible (no chained visibility), and one visibility/required rule per target. Hidden values are cleared on the server even if a client supplies them. A hidden field cannot bind to a required database column. A skipped workflow leaves the submission stored with delivery status skipped. Preview evaluates the same conditions locally; the server is authoritative. Action buttons can navigate, reset, submit through normal validation, or refresh visible data widgets. Approved GET operations may declare up to 12 dynamic query parameter names; bind each to an always-visible input field in API result Properties. Fixed query keys cannot be overridden; parameters are encoded and validated on the server. No arbitrary API mutation, branching workflow graph, or custom code yet.
+
+## Application launchpad (0.11)
+
+Runtime users start in a dedicated launchpad listing only their assigned published apps. Developers and administrators can open it from Studio. Search names/descriptions/categories, filter by category or favorites, and mark personal favorites. In the designer, set category, description and an icon under Launchpad; these settings appear only after publication. Published names and descriptions never expose draft changes. Runtime links use #app/<id>, work after signing in, and require the same server-side app authorization. Favorites persist per account and do not grant access. Existing apps appear under Uncategorized.
 
 ## First application
 
