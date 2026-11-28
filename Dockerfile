@@ -13,7 +13,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt /app/
 RUN pip install --no-cache-dir -r requirements.txt && groupadd -g 10001 studio && useradd -u 10001 -g studio -M studio && mkdir /data /vault && chown studio:studio /data /vault && chmod 700 /vault
-COPY studio.py api_designer.py automation.py native_workflow.py ai_builder.py sap_connector.py identity.py vault.py oidc.py analytics.py business_rules.py agent_access.py database.py migrate_database.py data_query.py sap_demo.py sap_transactions.py offline_sync.py app_package.py diagnostics.py backup.py migration_analyzer.py migration_bundle.py planet9_inventory.py ui5_assets.py request_json.py /app/
+COPY studio.py api_designer.py automation.py native_workflow.py ai_builder.py sap_connector.py identity.py vault.py oidc.py analytics.py business_rules.py agent_access.py database.py migrate_database.py data_query.py sap_demo.py sap_transactions.py offline_sync.py app_package.py diagnostics.py backup.py migration_analyzer.py migration_bundle.py planet9_inventory.py planet9_conversion.py ui5_assets.py request_json.py /app/
 COPY web/index.html web/studio.js web/style.css web/offline.js web/sw.js web/manifest.webmanifest web/icon.svg web/ui5-preview.html web/ui5-preview.js web/ui5-preview.css /app/web/
 COPY --from=frontend-build /build/web/generated /app/web/generated
 COPY --from=ui5-build /ui5-runtime /app/web/ui5-runtime

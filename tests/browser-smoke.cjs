@@ -317,6 +317,27 @@ const assert=require('node:assert/strict');
     await page.getByRole('heading',{name:'Neptune export inventory',exact:true}).waitFor();
     await page.getByText('sap.m.App · 1',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Create reviewed native draft',exact:true}).count(),0);
+    const p9Node=(fieldNo,fieldParent,fieldPos,kind,fieldName,properties={})=>({fieldNo,fieldParent,fieldPos,fieldType:"sap.m."+kind,fieldName,attributes:Object.entries(properties).map(([attribute,value])=>({attribute,grouping:"Properties",value,script:"",translation:[]}))});
+    const convertFixture=Buffer.from(JSON.stringify({app:{application:"synthetic-convert",objects:[
+      p9Node("input","page",2,"Input","Amount",{placeholder:"Enter amount",type:"Number"}),
+      p9Node("root",0,1,"App","Root"),p9Node("page","root",1,"Page","Entry",{title:"Entry"}),
+      p9Node("title","page",1,"Title","Title",{text:"Native Neptune fixture"})
+    ]}})).toString("base64");
+    await page.getByLabel('Neptune .planet9 export',{exact:true}).setInputFiles({name:'literal.planet9',mimeType:'text/plain',buffer:Buffer.from(convertFixture)});
+    await page.getByLabel('Convert supported literal Neptune export to a new draft',{exact:true}).check();
+    await page.getByLabel('New application name',{exact:true}).fill('Converted Neptune fixture');
+    await page.getByRole('button',{name:'Analyze source',exact:true}).click();
+    await page.getByRole('heading',{name:'Neptune native draft candidate',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Compare OpenUI5 and NGEP previews',exact:true}).click();
+    await page.getByText('OpenUI5 preview rendered',{exact:true}).waitFor({timeout:30000});
+    await page.frameLocator('iframe[title="Isolated OpenUI5 preview"]').getByPlaceholder('Enter amount',{exact:true}).waitFor();
+    await page.locator('.compat-native').getByPlaceholder('Enter amount',{exact:true}).waitFor();
+    page.once('dialog',d=>d.accept());
+    await page.getByRole('button',{name:'Create reviewed native draft',exact:true}).click();
+    await page.getByRole('heading',{name:'Converted Neptune fixture',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Canvas component: Amount',exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Applications',exact:true}).click();
+    await page.getByRole('link',{name:'Migration Studio',exact:true}).click();
     const fixtureZip=require('node:child_process').execFileSync('python3',['-c','import io,sys,zipfile; b=io.BytesIO(); z=zipfile.ZipFile(b,"w"); z.writestr("Main.controller.js","fetch(\\\"private-fixture\\\")"); z.writestr("manifest.json","{}"); z.close(); sys.stdout.buffer.write(b.getvalue())']);
     await page.getByLabel('UI5 source ZIP',{exact:true}).setInputFiles({name:'fixture.zip',mimeType:'application/zip',buffer:fixtureZip});
     await page.getByRole('button',{name:'Analyze source',exact:true}).click();

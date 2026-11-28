@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.24.1 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.25.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Literal Neptune conversion (0.25)
+
+Explicit opt-in converts only the restricted, literal single-App/Page hierarchy of the observed .planet9 envelope. The converter reconstructs ordered standard controls and reuses the existing reviewed UI5/native mapping. Unknown settings, scripts, bindings, custom controls, duplicate names, ambiguous ordering and unsupported properties block draft creation. Review fingerprints cover the exact candidate; no publication or parity certification is automatic. Complex real tutorial exports remain blocked until their dependencies are supported.
 
 ## Neptune export inventory (0.24.1)
 

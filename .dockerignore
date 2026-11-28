@@ -34,6 +34,7 @@ web/**
 !migration_analyzer.py
 !migration_bundle.py
 !planet9_inventory.py
+!planet9_conversion.py
 !ui5_assets.py
 !request_json.py
 !frontend/package.json
