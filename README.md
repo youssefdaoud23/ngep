@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.23.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.23.1 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Exact migration review (0.23.1)
+
+Draft creation requires the source checksum and the deterministic review fingerprint returned by analysis. The fingerprint covers the exact proposed schema, mappings, warnings and isolated preview; changing the application name or conversion result requires a new analysis. Additional blockers reject invalid aggregations, lossy checkbox labels and preview-size mismatches. The fingerprint is not a signature or a parity certificate.
 
 ## Literal multi-view migration (0.23)
 

@@ -1,5 +1,5 @@
 import unittest
-from migration_analyzer import analyze
+from migration_analyzer import analyze, review_digest
 from studio import validate_schema
 PREFIX='<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m">'
 def view(content):return PREFIX+content+'</mvc:View>'
@@ -32,3 +32,19 @@ class MigrationAnalyzerTest(unittest.TestCase):
                 result=self.report(source);self.assertIsNone(result["candidate"])
                 self.assertTrue(any(x["severity"]=="blocker" for x in result["issues"]))
         with self.assertRaises(ValueError):self.report("x"*48001)
+
+    def test_review_and_loss_blockers(self):
+        source=view('<Page title="Fixture"><Label text="Name" labelFor="x"/><Input id="x"/></Page>')
+        first=self.report(source)
+        self.assertEqual(review_digest(first),review_digest(self.report(source)))
+        self.assertNotEqual(review_digest(first),review_digest(analyze(source,"Different name",validate_schema)))
+        for content,code in (
+            ('<VBox><content><Text text="x"/></content></VBox>',"invalid_aggregation"),
+            ('<Label text="Agreement" labelFor="check"/><CheckBox id="check" text="Accept"/>',"checkbox_label_loss"),
+            ('<Text text="'+("😀"*1100)+'"/>',"schema_validation"),
+        ):
+            with self.subTest(code=code):
+                r=self.report(view(content))
+                self.assertIsNone(r["candidate"])
+                self.assertIsNone(review_digest(r))
+                self.assertIn(code,{i["code"] for i in r["issues"]})

@@ -711,7 +711,9 @@ class StudioTest(unittest.TestCase):
         before=len(self.request("/api/apps"))
         report=self.request("/api/migration/analyze",payload,csrf)
         self.assertIsNotNone(report["candidate"]);self.assertEqual(len(self.request("/api/apps")),before)
-        create={**payload,"confirm":True,"source_sha256":report["source_sha256"]}
+        create={**payload,"confirm":True,"source_sha256":report["source_sha256"],"review_sha256":report["review_sha256"]}
+        self.request("/api/migration/create",{**create,"name":"Unreviewed name"},csrf,400)
+        self.request("/api/migration/create",{k:v for k,v in create.items() if k!="review_sha256"},csrf,400)
         self.request("/api/migration/create",{**create,"source":src.replace("Synthetic source","Changed")},csrf,400)
         self.request("/api/migration/create",{**create,"confirm":False},csrf,400)
         result=self.request("/api/migration/create",create,csrf,201)
@@ -764,7 +766,9 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(report["candidate"]["name"],payload["name"])
         self.assertEqual(len(report["candidate"]["pages"]),2)
         self.assertEqual(len(self.request("/api/apps")),before)
-        create={**payload,"confirm":True,"source_sha256":report["source_sha256"]}
+        create={**payload,"confirm":True,"source_sha256":report["source_sha256"],"review_sha256":report["review_sha256"]}
+        self.request("/api/migration/create",{**create,"name":"Unreviewed name"},csrf,400)
+        self.request("/api/migration/create",{k:v for k,v in create.items() if k!="review_sha256"},csrf,400)
         self.request("/api/migration/create",{**create,"confirm":False},csrf,400)
         self.request("/api/migration/create",{**create,"archive_b64":bundle([("C.view.xml",VIEW)])},csrf,400)
         self.request("/api/migration/create",{**create,"convert_views":False},csrf,400)
