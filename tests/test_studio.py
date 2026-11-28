@@ -800,6 +800,32 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(draft["published"],0)
         self.assertEqual(draft["draft"],report["candidate"])
 
+    def test_planet9_literal_conversion(self):
+        from test_planet9_conversion import fixture
+        from test_planet9_inventory import encode
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        payload={"planet9_b64":encode(fixture()),"convert_planet9":True,"name":"Planet9 fixture"}
+        before=len(self.request("/api/apps"))
+        report=self.request("/api/migration/analyze",payload,csrf)
+        self.assertIsNotNone(report["candidate"])
+        create={**payload,"confirm":True,"source_sha256":report["source_sha256"],"review_sha256":report["review_sha256"]}
+        self.request("/api/migration/create",{**create,"name":"Changed"},csrf,400)
+        self.request("/api/migration/create",{**create,"convert_planet9":False},csrf,400)
+        self.request("/api/migration/create",{**create,"confirm":False},csrf,400)
+        self.request("/api/migration/create",{**create,"review_sha256":None},csrf,400)
+        self.request("/api/migration/analyze",{**payload,"convert_planet9":"true"},csrf,400)
+        f=fixture();f["app"]["objects"][0]["script"]="unsupported event"
+        blocked={**payload,"planet9_b64":encode(f)}
+        r=self.request("/api/migration/analyze",blocked,csrf)
+        self.assertIsNone(r["candidate"])
+        self.request("/api/migration/create",{**blocked,"confirm":True,"source_sha256":r["source_sha256"],"review_sha256":None},csrf,400)
+        self.assertEqual(len(self.request("/api/apps")),before)
+        created=self.request("/api/migration/create",create,csrf,201)
+        draft=self.request("/api/apps/"+created["id"])
+        self.assertEqual(draft["draft"],report["candidate"])
+        self.assertEqual(draft["published"],0)
+
     def test_planet9_upload_read_only(self):
         from test_planet9_inventory import fixture, encode
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))

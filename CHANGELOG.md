@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.25.0 — 2026-11-28
+Opt-in narrow literal Neptune export conversion with explicit hierarchy, ordered controls, strict attribute/property checks and reviewed unpublished draft creation. Unsupported behavior blocks conversion. Inventory remains read-only by default.
+
 ## 0.24.1 — 2026-11-28
 Read-only Neptune .planet9 single-app Base64 JSON inventory, based on observed tutorial exports. Structural hierarchy and dependency counts; no source execution, conversion, copied vendor code or data persistence.
 

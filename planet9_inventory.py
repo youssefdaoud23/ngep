@@ -18,7 +18,7 @@ PARENT_ROOTS = (0, 99999)
 BINDINGS = ("bindingParentID", "bindingSource", "bindingType", "bindingValue", "modelPath", "odataSource")
 
 
-def analyze(encoded):
+def decode(encoded):
     if not isinstance(encoded, str) or not encoded or len(encoded) > MAX_SOURCE:
         raise ValueError("Choose a Neptune export of at most 180 KiB")
     try:
@@ -33,6 +33,12 @@ def analyze(encoded):
     objects = app.get("objects")
     if not isinstance(app.get("application"), str) or not isinstance(objects, list) or not 1 <= len(objects) <= MAX_OBJECTS:
         raise ValueError("Unsupported Neptune application structure (1–500 objects)")
+    return raw, app
+
+
+def analyze(encoded):
+    raw, app = decode(encoded)
+    objects = app["objects"]
     ids = {}
     types = collections.Counter()
     stats = collections.Counter({k: 0 for k in (

@@ -25,6 +25,7 @@ import diagnostics
 import migration_analyzer
 import migration_bundle
 import planet9_inventory
+import planet9_conversion
 import ui5_assets
 import request_json
 DEMO_SERVICE=None
@@ -1065,14 +1066,18 @@ class Handler(BaseHTTPRequestHandler):
             body=self.body()
             if sum(key in body for key in ("source","archive_b64","planet9_b64"))!=1:raise ValueError("Choose one source format")
             if "planet9_b64" in body:
-                if path.endswith("/create") or "convert_views" in body:raise ValueError("Neptune export inventory is read-only")
-                report=planet9_inventory.analyze(body["planet9_b64"])
+                if "convert_views" in body:raise ValueError("XML ZIP conversion requires an archive")
+                mode=body.get("convert_planet9",False)
+                if type(mode) is not bool:raise ValueError("Invalid Neptune conversion mode")
+                if path.endswith("/create") and not mode:raise ValueError("Neptune export inventory is read-only")
+                report=planet9_conversion.convert(body["planet9_b64"],body.get("name"),validate_schema) if mode else planet9_inventory.analyze(body["planet9_b64"])
             elif "archive_b64" in body:
+                if "convert_planet9" in body:raise ValueError("Neptune conversion requires a Neptune export")
                 convert=body.get("convert_views",False)
                 if path.endswith("/create") and convert is not True:raise ValueError("ZIP inventory is read-only unless literal conversion is explicitly requested")
                 report=migration_bundle.analyze(body["archive_b64"],validate_schema,convert_views=convert,name=body.get("name"))
             else:
-                if "convert_views" in body:raise ValueError("Literal ZIP conversion requires an archive")
+                if "convert_views" in body or "convert_planet9" in body:raise ValueError("Choose the matching source format for conversion")
                 report=migration_analyzer.analyze(body.get("source"),body.get("name"),validate_schema)
             report["review_sha256"]=migration_analyzer.review_digest(report)
             if path.endswith("/analyze"):
