@@ -30,7 +30,7 @@ class StudioTest(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
         cls.base=f"http://127.0.0.1:{port}"
-        env=dict(os.environ,DXP_DB=str(Path(cls.tmp.name)/"test.db"),DXP_ADMIN_USER="admin",DXP_ADMIN_PASSWORD="test-password-only",PORT=str(port),DXP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",DXP_ALLOWED_NETWORKS="192.168.1.0/24",DXP_API_ALLOWED_ORIGINS=cls.mock_origin,DXP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
+        env=dict(os.environ,NGEP_DB=str(Path(cls.tmp.name)/"test.db"),NGEP_ADMIN_USER="admin",NGEP_ADMIN_PASSWORD="test-password-only",PORT=str(port),NGEP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",NGEP_ALLOWED_NETWORKS="192.168.1.0/24",NGEP_API_ALLOWED_ORIGINS=cls.mock_origin,NGEP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
         cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1]/"studio.py")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.addClassCleanup(cls.stop)

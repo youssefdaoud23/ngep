@@ -1,23 +1,24 @@
+name: ngep
 services:
   studio:
     build: .
     image: ngep-studio:local
     restart: unless-stopped
     ports:
-      - "${DXP_BIND:-0.0.0.0}:${DXP_PORT:-8099}:8080"
+      - "${NGEP_BIND:-0.0.0.0}:${NGEP_PORT:-8099}:8080"
     environment:
-      DXP_ADMIN_USER: "${DXP_ADMIN_USER:-admin}"
-      DXP_ADMIN_PASSWORD: "${DXP_ADMIN_PASSWORD:?Set DXP_ADMIN_PASSWORD in .env}"
-      DXP_SECURE_COOKIE: "${DXP_SECURE_COOKIE:-false}"
-      DXP_ALLOWED_NETWORKS: "${DXP_ALLOWED_NETWORKS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
-      DXP_API_ALLOWED_ORIGINS: "${DXP_API_ALLOWED_ORIGINS:-}"
-      DXP_API_TOKENS_JSON: "${DXP_API_TOKENS_JSON:-}"
-      DXP_DB: /data/studio.db
+      NGEP_ADMIN_USER: "${NGEP_ADMIN_USER:-admin}"
+      NGEP_ADMIN_PASSWORD: "${NGEP_ADMIN_PASSWORD:?Set NGEP_ADMIN_PASSWORD in .env}"
+      NGEP_SECURE_COOKIE: "${NGEP_SECURE_COOKIE:-false}"
+      NGEP_ALLOWED_NETWORKS: "${NGEP_ALLOWED_NETWORKS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
+      NGEP_API_ALLOWED_ORIGINS: "${NGEP_API_ALLOWED_ORIGINS:-}"
+      NGEP_API_TOKENS_JSON: "${NGEP_API_TOKENS_JSON:-}"
+      NGEP_DB: /data/studio.db
       NGEP_N8N_TARGETS_JSON: "${NGEP_N8N_TARGETS_JSON:-}"
       N8N_WEBHOOK_URL: "${N8N_WEBHOOK_URL:-}"
       N8N_WEBHOOK_TOKEN: "${N8N_WEBHOOK_TOKEN:-}"
     volumes:
-      - dxp-data:/data
+      - ngep-data:/data
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -28,4 +29,4 @@ services:
       timeout: 5s
       retries: 3
 volumes:
-  dxp-data:
+  ngep-data:

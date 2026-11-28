@@ -7,10 +7,10 @@ from contextlib import contextmanager
 import api_designer
 import automation
 
-DB = os.getenv("DXP_DB", "studio.db")
-USER = os.getenv("DXP_ADMIN_USER", "admin")
-PASSWORD = os.getenv("DXP_ADMIN_PASSWORD", "")
-SECURE = os.getenv("DXP_SECURE_COOKIE", "false").lower() == "true"
+DB = os.getenv("NGEP_DB", "studio.db")
+USER = os.getenv("NGEP_ADMIN_USER", "admin")
+PASSWORD = os.getenv("NGEP_ADMIN_PASSWORD", "")
+SECURE = os.getenv("NGEP_SECURE_COOKIE", "false").lower() == "true"
 HOOK = os.getenv("N8N_WEBHOOK_URL", "")
 TOKEN = os.getenv("N8N_WEBHOOK_TOKEN", "")
 WEB = Path(__file__).parent / "web"
@@ -38,10 +38,10 @@ def parse_allowed_networks(raw):
     networks = [ipaddress.IPv4Network("127.0.0.1/32")]
     for entry in raw.split(","):
         entry = entry.strip()
-        if not entry: raise ValueError("DXP_ALLOWED_NETWORKS requires comma-separated private IPv4 CIDRs")
+        if not entry: raise ValueError("NGEP_ALLOWED_NETWORKS requires comma-separated private IPv4 CIDRs")
         network = ipaddress.IPv4Network(entry, strict=True)
         if not any(network.subnet_of(private) for private in PRIVATE_RANGES) and network != networks[0]:
-            raise ValueError("DXP_ALLOWED_NETWORKS accepts only RFC1918 subnets or 127.0.0.1/32")
+            raise ValueError("NGEP_ALLOWED_NETWORKS accepts only RFC1918 subnets or 127.0.0.1/32")
         networks.append(network)
     return tuple(networks)
 
@@ -53,9 +53,9 @@ def allowed_peer(peer, networks):
     return any(address in network for network in networks)
 
 try:
-    ALLOWED_NETWORKS = parse_allowed_networks(os.getenv("DXP_ALLOWED_NETWORKS", DEFAULT_NETWORKS))
+    ALLOWED_NETWORKS = parse_allowed_networks(os.getenv("NGEP_ALLOWED_NETWORKS", DEFAULT_NETWORKS))
 except ValueError as exc:
-    raise SystemExit("Invalid DXP_ALLOWED_NETWORKS: "+str(exc))
+    raise SystemExit("Invalid NGEP_ALLOWED_NETWORKS: "+str(exc))
 
 
 @contextmanager
@@ -342,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
         from http.cookies import SimpleCookie, CookieError
         try:
             cookie=SimpleCookie(self.headers.get("Cookie",""))
-            sid=cookie["dxp"].value if "dxp" in cookie else ""
+            sid=cookie["ngep"].value if "ngep" in cookie else ""
         except CookieError: return "",None
         with LOCK:
             item=SESSIONS.get(sid)
@@ -352,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
         return sid,item
 
     def cookie(self,sid,age):
-        return "dxp="+sid+"; Path=/; HttpOnly; SameSite=Strict; Max-Age="+str(age)+("; Secure" if SECURE else "")
+        return "ngep="+sid+"; Path=/; HttpOnly; SameSite=Strict; Max-Age="+str(age)+("; Secure" if SECURE else "")
 
     def do_GET(self): self.dispatch("GET")
     def do_POST(self): self.dispatch("POST")
@@ -550,7 +550,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.respond(201,{"id":submission,"delivery":state,"record_id":record_id,"job_id":job_id})
 
 if __name__=="__main__":
-    if len(PASSWORD)<12 or PASSWORD=="change-me-before-start": raise SystemExit("Set a unique DXP_ADMIN_PASSWORD of at least 12 characters")
+    if len(PASSWORD)<12 or PASSWORD=="change-me-before-start": raise SystemExit("Set a unique NGEP_ADMIN_PASSWORD of at least 12 characters")
     if HOOK and (urlsplit(HOOK).scheme not in ("http","https") or not urlsplit(HOOK).hostname): raise SystemExit("Invalid N8N_WEBHOOK_URL")
     initialize()
     threading.Thread(target=automation.worker,args=(db,WORKFLOW_TARGETS),daemon=True,name="automation-worker").start()

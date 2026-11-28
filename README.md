@@ -17,13 +17,13 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Set DXP_ADMIN_PASSWORD to a unique password of at least 12 characters. Do not commit .env. Default binding is 0.0.0.0:8099 (all IPv4 interfaces). On another device on the same LAN, open http://SERVER-LAN-IP:8099 and sign in as admin (or the configured username). Find the server IP with `hostname -I` on Linux. If the port is occupied, change DXP_PORT in .env.
+Set NGEP_ADMIN_PASSWORD to a unique password of at least 12 characters. Do not commit .env. Default binding is 0.0.0.0:8099 (all IPv4 interfaces). On another device on the same LAN, open http://SERVER-LAN-IP:8099 and sign in as admin (or the configured username). Find the server IP with `hostname -I` on Linux. If the port is occupied, change NGEP_PORT in .env.
 
 ### LAN-only access
 
-The server rejects public source IPv4 addresses before login, and rejects common proxy/forwarding headers. By default it accepts direct connections from RFC1918 private ranges (10/8, 172.16/12, 192.168/16) and 127.0.0.1. This includes other private networks, not just your Wi-Fi. For stricter access set DXP_ALLOWED_NETWORKS to your actual LAN CIDR, e.g. `192.168.1.0/24` (example only); loopback is always allowed for health checks. To find the real subnet on Linux, run `ip -4 route show scope link`. Apply changes with `docker compose up -d`. Invalid or public CIDRs fail startup. Existing .env files without the new setting get the private-range defaults automatically.
+The server rejects public source IPv4 addresses before login, and rejects common proxy/forwarding headers. By default it accepts direct connections from RFC1918 private ranges (10/8, 172.16/12, 192.168/16) and 127.0.0.1. This includes other private networks, not just your Wi-Fi. For stricter access set NGEP_ALLOWED_NETWORKS to your actual LAN CIDR, e.g. `192.168.1.0/24` (example only); loopback is always allowed for health checks. To find the real subnet on Linux, run `ip -4 route show scope link`. Apply changes with `docker compose up -d`. Invalid or public CIDRs fail startup. Existing .env files without the new setting get the private-range defaults automatically.
 
-**Binding to 0.0.0.0 is not a firewall.** Do not forward this port on your router, enable UPnP mappings for it, publish it through Cloudflare Tunnel, or put it behind a public reverse proxy. A NAT or proxy that replaces the client source with a private IP can bypass source-IP restrictions, especially if it strips forwarding headers. Use your router/firewall and preferably bind DXP_BIND to your server's specific LAN IP if possible. For a Linux Docker host exposed to other networks, restrict the published port to the actual LAN subnet at the Docker-aware firewall (e.g. DOCKER-USER with the iptables backend); ordinary UFW INPUT rules alone may not protect published Docker ports. Do not expose this prototype publicly. HTTP transmits credentials without encryption; use only a trusted LAN, or bind to 127.0.0.1 and use SSH forwarding instead:
+**Binding to 0.0.0.0 is not a firewall.** Do not forward this port on your router, enable UPnP mappings for it, publish it through Cloudflare Tunnel, or put it behind a public reverse proxy. A NAT or proxy that replaces the client source with a private IP can bypass source-IP restrictions, especially if it strips forwarding headers. Use your router/firewall and preferably bind NGEP_BIND to your server's specific LAN IP if possible. For a Linux Docker host exposed to other networks, restrict the published port to the actual LAN subnet at the Docker-aware firewall (e.g. DOCKER-USER with the iptables backend); ordinary UFW INPUT rules alone may not protect published Docker ports. Do not expose this prototype publicly. HTTP transmits credentials without encryption; use only a trusted LAN, or bind to 127.0.0.1 and use SSH forwarding instead:
 
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
@@ -54,8 +54,8 @@ Tables are shared among this single administrator's apps. Table definitions are 
 Add approved origins to .env (comma-separated, no path), for example:
 
 ```ini
-DXP_API_ALLOWED_ORIGINS=https://api.example.com,http://192.168.1.20:5678
-DXP_API_TOKENS_JSON='{"erp":"REPLACE_WITH_YOUR_TOKEN"}'
+NGEP_API_ALLOWED_ORIGINS=https://api.example.com,http://192.168.1.20:5678
+NGEP_API_TOKENS_JSON='{"erp":"REPLACE_WITH_YOUR_TOKEN"}'
 ```
 
 These are examples, not live services. Leave both empty if you do not need external APIs. Never commit credentials. Apply with docker compose up -d. The origin must be reachable from the container; localhost refers to the container, not the host. Bearer tokens require HTTPS. Open API Designer, create an operation with an approved origin, HTTP method and relative path/query. Test GET or explicitly confirm each non-GET request with optional JSON body. Operations are immutable; create another to change a definition. In App Designer add an API result component, select a GET operation and optionally specify a dot-separated JSON data path (e.g. value or d.results). Preview/run and click Load API data. Arrays of objects display as a table; other JSON displays as text. No automatic write operations from runtime yet.
@@ -72,9 +72,11 @@ NGEP_N8N_TARGETS_JSON='{"orders":{"url":"https://n8n.example.com/webhook/orders"
 
 Use active production webhooks reachable from the container. Tokens require HTTPS; existing HTTP endpoints without tokens remain supported. Restart Compose. In App Designer enable Send submissions to n8n, select a target and publish. Submissions and their delivery jobs commit atomically; the single-instance worker sends asynchronously with the same legacy JSON payload (app_id, version, submission_id, values) and stable Idempotency-Key header. No credentials or webhook URLs reach the browser. Automation displays targets, job status and attempt history. Manual retry requires confirmation and is available for failed/uncertain/blocked deliveries, up to ten attempts. HTTP 2xx means webhook accepted, not workflow completion. A timeout, HTTP 5xx/408/429 or interrupted send can mean the workflow already executed; never assume failure means no side effects. Automatic retries are OFF unless the operator declares the target idempotent, in which case at most three attempts are made for uncertain responses. Implement deduplication in n8n before enabling that option, using the stable submission ID or idempotency key. A crash during delivery is always marked uncertain on restart. A changed target URL blocks queued jobs until restored. Old synchronous pending deliveries are marked uncertain, not replayed. No n8n API management, editor embedding, inbound webhook trigger or execution-completion reconciliation yet.
 
-### Rename compatibility
+### Migration from the original installation
 
-The product and Docker image are now NGEP Studio (ngep-studio:local). Existing DXP_* environment keys, dxp-data volume key, SQLite location, service name studio and existing Compose project remain unchanged deliberately. The canonical GitHub repository is now https://github.com/youssefdaoud23/ngep. Existing clones can update their remote with `git remote set-url origin https://github.com/youssefdaoud23/ngep.git`. Fresh installs can use the default Compose project `ngep`. To move an existing installation from the dxp-studio directory to ngep without losing data, stop it with `docker compose down` (never `-v`), preserve its `.env` and named volume, then set `COMPOSE_PROJECT_NAME` in the new checkout's `.env` to the original project name (normally `dxp-studio`). This keeps the existing `dxp-studio_dxp-data` volume attached. Verify the original project and volume names before migrating. No separate database installation is required.
+All active environment keys, session cookie, drag/drop identifiers, image and volume identifiers now use NGEP. Existing installations must migrate rather than simply pull this version: the old volume key and environment prefix have changed. The canonical repository is https://github.com/youssefdaoud23/ngep.
+
+For an old running container, including when the checkout or its .env was deleted, clone the new repository in a new directory and run `python3 scripts/migrate_legacy.py`. The script identifies the legacy container using Compose labels, recovers the server settings from container metadata without printing secrets, copies the original database volume to the new Compose volume, and leaves the old container stopped and the original volume intact. It refuses to overwrite an existing .env or target volume. Run `docker compose up -d --build` after migration. Verify the health endpoint and existing applications before removing the old container/volume. If the old container is already absent, recover the original .env from backup or create a new one; do not delete the old volume. For fresh installations without data, use the normal Start instructions. Old users will need to sign in again.
 
 ## Update and backup
 
@@ -84,7 +86,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-SQLite persists in the named volume dxp-data. Never use docker compose down -v unless you intend to erase all data. To back up, stop the service and archive the volume:
+SQLite persists in the named volume ngep-data (normally ngep_ngep-data). Never use docker compose down -v unless you intend to erase all data. To back up, stop the service and archive the volume:
 ```sh
 docker compose stop studio
 docker compose run --rm --no-deps --entrypoint python -v "$PWD:/backup" studio -c "import shutil; shutil.copyfile('/data/studio.db','/backup/studio.db.bak')"

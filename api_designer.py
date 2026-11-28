@@ -18,8 +18,8 @@ def origin(raw):
     return p.scheme+"://"+host+(":"+str(port) if port!=(443 if p.scheme=="https" else 80) else "")
 
 def config():
-    origins=tuple(dict.fromkeys(origin(v.strip()) for v in os.getenv("DXP_API_ALLOWED_ORIGINS","").split(",") if v.strip()))
-    tokens=json.loads(os.getenv("DXP_API_TOKENS_JSON","{}") or "{}")
+    origins=tuple(dict.fromkeys(origin(v.strip()) for v in os.getenv("NGEP_API_ALLOWED_ORIGINS","").split(",") if v.strip()))
+    tokens=json.loads(os.getenv("NGEP_API_TOKENS_JSON","{}") or "{}")
     if not isinstance(tokens,dict) or any(not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}",k) or not isinstance(v,str) or not v or len(v)>4096 or any(ord(ch)<33 or ord(ch)>126 for ch in v) for k,v in tokens.items()):
         raise ValueError("Invalid API token configuration")
     return origins,tokens

@@ -9,9 +9,9 @@ jobs:
   smoke:
     runs-on: ubuntu-24.04
     env:
-      DXP_ADMIN_PASSWORD: temporary-ci-password-only
-      DXP_BIND: 127.0.0.1
-      DXP_API_ALLOWED_ORIGINS: http://127.0.0.1:8765
+      NGEP_ADMIN_PASSWORD: temporary-ci-password-only
+      NGEP_BIND: 127.0.0.1
+      NGEP_API_ALLOWED_ORIGINS: http://127.0.0.1:8765
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -23,8 +23,8 @@ jobs:
         run: |
           docker compose up -d --build --wait
           curl --fail http://127.0.0.1:8099/health
-          docker compose exec -T studio python -c "from pathlib import Path; p=Path('/tmp/dxp-mock'); p.mkdir(exist_ok=True); (p/'sample.json').write_text('{\"value\":[{\"name\":\"API material\"}]}')"
-          docker compose exec -d studio python -m http.server 8765 --bind 127.0.0.1 --directory /tmp/dxp-mock
+          docker compose exec -T studio python -c "from pathlib import Path; p=Path('/tmp/ngep-mock'); p.mkdir(exist_ok=True); (p/'sample.json').write_text('{\"value\":[{\"name\":\"API material\"}]}')"
+          docker compose exec -d studio python -m http.server 8765 --bind 127.0.0.1 --directory /tmp/ngep-mock
       - name: Install browser test dependency
         run: |
           npm install --no-save --no-package-lock playwright@1.52.0

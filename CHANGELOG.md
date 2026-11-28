@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1 — 2026-11-28
+Complete NGEP naming across environment, session cookie, drag/drop identifiers, Compose project and data volume. Added a guarded legacy-container migration tool. Existing installations must migrate configuration and volume before starting; fresh installations use the new names directly. No schema change.
+
 ## 0.5.0 — 2026-11-28
 Renamed product to NGEP Studio (Next-Generation Enterprise Platform) and Docker image to ngep-studio:local. Preserved legacy deployment keys and volume identity. Durable n8n submission outbox, named webhook targets, delivery history, manual retry and opt-in idempotent automatic retries. Prior v0.4 full API, Docker and browser checks passed. No change to existing n8n, port or LAN configuration.
 
