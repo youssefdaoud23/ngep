@@ -1,4 +1,5 @@
 import {createRoot} from "react-dom/client";
+import {useLayoutEffect,useRef} from "react";
 import type {DragEvent} from "react";
 
 // Read-only schema projection. All editing uses existing NGEP commands.
@@ -54,5 +55,72 @@ function Tools(p:DesignerProps){
 }
 export function mountDesigner(host:HTMLElement,initial:DesignerProps){
   const root=createRoot(host);const update=(p:DesignerProps)=>root.render(<Tools {...p}/>);update(initial);
+  return {update,dispose:()=>root.unmount()};
+}
+
+
+// Canvas owns interaction chrome, not the application schema or runtime.
+// A detached inert sample is rendered by the existing runtime renderer.
+type CanvasNode={id:string;type:string;label:string;width?:string;children?:readonly CanvasNode[];sampleRevision:string};
+export type CanvasProps={
+  pageId:string;layout:string;nodes:readonly CanvasNode[];selected:string|null;
+  labels:Readonly<Record<string,string>>;
+  onSelect:(id:string)=>void;
+  onAdd:(type:string,destination:string,before:string|null)=>void;
+  onMove:(id:string,destination:string,before:string|null)=>void;
+  renderSample:(id:string)=>HTMLElement|null;
+};
+function Sample({node,p}:{node:CanvasNode;p:CanvasProps}){
+  const host=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const current=host.current;
+    if(!current)return;
+    current.inert=true;
+    const sample=p.renderSample(node.id);
+    current.replaceChildren(...(sample?[sample]:[]));
+    return ()=>current.replaceChildren();
+  },[node.id,node.sampleRevision,p.renderSample]);
+  return <div className="node-sample" ref={host}/>;
+}
+function dropEvents(p:CanvasProps,parent:string,before:string|null){
+  return {
+    onDragOver:(e:DragEvent<HTMLElement>)=>{
+      if(!e.dataTransfer.types.includes("application/x-ngep-node")&&!e.dataTransfer.types.includes("application/x-ngep-type"))return;
+      e.preventDefault();e.stopPropagation();e.currentTarget.classList.add("dragover");
+    },
+    onDragLeave:(e:DragEvent<HTMLElement>)=>{
+      if(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget))return;
+      e.currentTarget.classList.remove("dragover");
+    },
+    onDrop:(e:DragEvent<HTMLElement>)=>{
+      e.preventDefault();e.stopPropagation();e.currentTarget.classList.remove("dragover");
+      const id=e.dataTransfer.getData("application/x-ngep-node"),type=e.dataTransfer.getData("application/x-ngep-type");
+      if(id)p.onMove(id,parent,before);
+      else if(Object.hasOwn(p.labels,type))p.onAdd(type,parent,before);
+    },
+  };
+}
+function CanvasTree({nodes,parent,p,kind,layout}:{nodes:readonly CanvasNode[];parent:string;p:CanvasProps;kind?:string;layout?:string}){
+  return <div className={"tree-list"+(kind?" tree-"+kind:"")} data-layout={layout}>
+    {!nodes.length&&<p className="empty-zone">Drop a component here or choose one from Components.</p>}
+    {nodes.map((n,i)=><div key={n.id} className={"node"+(p.selected===n.id?" selected":"")} data-width={n.width||"auto"}>
+      <div className="node-head" draggable onDragStart={e=>{e.stopPropagation();e.dataTransfer.setData("application/x-ngep-node",n.id);e.dataTransfer.effectAllowed="move"}} {...dropEvents(p,parent,n.id)}>
+        <span className="node-kind">{p.labels[n.type]||n.type}</span>
+        <button type="button" className="node-title" data-node-id={n.id} aria-label={"Canvas component: "+n.label} aria-pressed={p.selected===n.id} onClick={()=>p.onSelect(n.id)}>{n.label}</button>
+        <button type="button" aria-label={"Move "+n.label+" up"} disabled={i===0} onClick={()=>p.onMove(n.id,parent,nodes[i-1]?.id||null)}>↑</button>
+        <button type="button" aria-label={"Move "+n.label+" down"} disabled={i===nodes.length-1} onClick={()=>p.onMove(n.id,parent,nodes[i+2]?.id||null)}>↓</button>
+      </div>
+      {n.children?<CanvasTree nodes={n.children} parent={n.id} p={p} kind={n.type==="columns"?"columns":"section"}/>:<Sample node={n} p={p}/>}
+    </div>)}
+    <div className="drop-target" {...dropEvents(p,parent,null)}>＋ Drop here</div>
+  </div>;
+}
+function Canvas(p:CanvasProps){
+  return <div data-canvas-engine="react"><CanvasTree nodes={p.nodes} parent={p.pageId} p={p} layout={p.layout}/></div>;
+}
+export function mountCanvas(host:HTMLElement,initial:CanvasProps){
+  const root=createRoot(host);
+  const update=(p:CanvasProps)=>root.render(<Canvas {...p}/>);
+  update(initial);
   return {update,dispose:()=>root.unmount()};
 }

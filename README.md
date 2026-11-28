@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.21.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.22.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Live React canvas (0.22)
+
+The visual designer now uses a React/TypeScript canvas for nested component selection, drag-and-drop and keyboard-accessible reorder controls. Component samples reuse the existing inert runtime renderer and update as properties change, without fetching live data or executing business actions. The selected component inspector comes first, followed by page and application settings. Existing property controls, canonical draft schema, validation, undo/redo, persistence and published runtime remain unchanged. The original designer remains the source-only fallback.
 
 ## Multi-file migration inventory (0.21)
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.22.0 — 2026-11-28
+React canvas for nested controls, immediate inert sample updates, accessible reordering, existing drag/drop command bridge and component-first inspector grouping. Canonical schema, server and runtime unchanged. Source-only fallback retained.
+
 ## 0.21.0 — 2026-11-28
 Generic UI5 ZIP source inventory, bounded in-memory inspection, explicit read-only API, file hashes/classification, standalone-view analysis, manifest counts and lexical script hints. Rejects unsafe/damaged archives; never extracts, executes or creates a draft. No actual Neptune package compatibility claim.
 
