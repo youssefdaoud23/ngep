@@ -8,6 +8,9 @@ One instance, one administrator; session IDs and CSRF tokens are held in process
 ## Decisions
 A dependency-free Python/JavaScript vertical slice precedes the planned React/Puck and PostgreSQL architecture. This minimizes install complexity and validates the versioned application schema and workflow contract. The frontend is disposable; keep the schema/API migration-compatible. Move to PostgreSQL before concurrent multi-instance deployment. Keep workflow engine independent and use customer-operated n8n; commercial embedding requires license review. No proprietary Neptune code or customer data.
 
+## Designer schema (0.2)
+Version 2 stores pages with recursive component trees; IDs are globally unique within a schema, including page IDs. Container depth and component counts are bounded by server validation. Input values remain keyed by stable component IDs across pages; decorative components never enter submissions. Legacy flat schemas remain valid and unchanged in the database; the editor converts a draft to v2 only on save. Published snapshots and existing records are preserved. Multi-page runtime collects one record; it does not yet support arbitrary navigation, data sources or component scripts. The dependency-free frontend continues for this milestone; React/Puck is deferred until the richer schema and event/data-binding contracts are established.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 

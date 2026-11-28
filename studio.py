@@ -1,4 +1,4 @@
-import os, json, sqlite3, secrets, time, hmac, threading, re, ipaddress
+import os, json, sqlite3, secrets, time, hmac, threading, re, ipaddress, datetime
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -14,7 +14,14 @@ TOKEN = os.getenv("N8N_WEBHOOK_TOKEN", "")
 WEB = Path(__file__).parent / "web"
 SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
-TYPES = {"text", "textarea", "number", "checkbox", "heading"}
+LEGACY_TYPES = {"text", "textarea", "number", "checkbox", "heading"}
+INPUT_TYPES = {"text", "textarea", "number", "checkbox", "email", "date", "select"}
+STATIC_TYPES = {"heading", "paragraph", "divider"}
+CONTAINER_TYPES = {"section", "columns"}
+TYPES = INPUT_TYPES | STATIC_TYPES | CONTAINER_TYPES
+MAX_NODES = 100
+MAX_DEPTH = 4
+MAX_PAGES = 20
 
 PRIVATE_RANGES = tuple(ipaddress.IPv4Network(s) for s in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"))
 DEFAULT_NETWORKS = ",".join(str(n) for n in PRIVATE_RANGES)
@@ -65,35 +72,104 @@ def initialize():
 
 def validate_schema(value):
     if not isinstance(value, dict): raise ValueError("Invalid schema")
-    name, fields = value.get("name"), value.get("fields")
+    name = value.get("name")
     if not isinstance(name,str) or not name.strip() or len(name)>100: raise ValueError("Name must be 1–100 characters")
-    if not isinstance(fields,list) or len(fields)>100: raise ValueError("Maximum 100 fields")
-    seen, clean = set(), []
-    for f in fields:
-        if not isinstance(f,dict): raise ValueError("Invalid field")
-        ident, kind, label = f.get("id"), f.get("type"), f.get("label")
-        if not isinstance(ident,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}",ident) or ident in seen: raise ValueError("Invalid or duplicate field ID")
-        if not isinstance(kind,str) or kind not in TYPES or not isinstance(label,str) or not label.strip() or len(label)>120: raise ValueError("Invalid field type or label")
-        seen.add(ident)
-        clean.append({"id":ident,"type":kind,"label":label.strip(),"required":f.get("required") is True and kind!="heading"})
-    return {"name":name.strip(),"fields":clean,"workflow":value.get("workflow") is True}
+    base = {"name":name.strip(),"workflow":value.get("workflow") is True}
+    seen = set()
+    count = 0
+
+    def identifier(raw):
+        if not isinstance(raw,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}",raw) or raw in seen:
+            raise ValueError("Invalid or duplicate ID")
+        seen.add(raw)
+        return raw
+
+    def text(raw, maximum, label, optional=False):
+        if not isinstance(raw,str) or len(raw)>maximum or (not optional and not raw.strip()):
+            raise ValueError("Invalid "+label)
+        return raw.strip()
+
+    def node(f, depth, legacy=False):
+        nonlocal count
+        count += 1
+        if count>MAX_NODES or depth>MAX_DEPTH: raise ValueError("Maximum 100 components and 4 nested levels")
+        if not isinstance(f,dict): raise ValueError("Invalid component")
+        ident = identifier(f.get("id"))
+        kind = f.get("type")
+        if not isinstance(kind,str) or kind not in (LEGACY_TYPES if legacy else TYPES): raise ValueError("Invalid component type")
+        label = text(f.get("label"),120,"label")
+        clean={"id":ident,"type":kind,"label":label,"required":f.get("required") is True and kind in INPUT_TYPES}
+        if legacy: return clean
+        if kind in INPUT_TYPES:
+            clean["help"]=text(f.get("help",""),300,"help",True)
+            if kind in {"text","textarea","email","number"}:
+                clean["placeholder"]=text(f.get("placeholder",""),160,"placeholder",True)
+        if kind=="select":
+            options=f.get("options")
+            if not isinstance(options,list) or not 1<=len(options)<=50: raise ValueError("Select requires 1–50 options")
+            clean["options"]=[text(v,100,"option") for v in options]
+            if len(set(clean["options"]))!=len(options): raise ValueError("Duplicate select option")
+        if kind=="paragraph":
+            clean["content"]=text(f.get("content",""),2000,"paragraph",True)
+        if kind in CONTAINER_TYPES:
+            children=f.get("children")
+            if not isinstance(children,list) or len(children)>MAX_NODES: raise ValueError("Invalid container children")
+            clean["children"]=[node(ch,depth+1) for ch in children]
+        elif "children" in f:
+            raise ValueError("Only containers can have children")
+        return clean
+
+    if "pages" not in value:
+        fields=value.get("fields")
+        if value.get("schema_version",1)!=1 or not isinstance(fields,list) or len(fields)>MAX_NODES: raise ValueError("Invalid legacy fields")
+        return {**base,"fields":[node(f,1,True) for f in fields]}
+    pages=value["pages"]
+    if value.get("schema_version")!=2 or "fields" in value or not isinstance(pages,list) or not 1<=len(pages)<=MAX_PAGES:
+        raise ValueError("Version 2 requires 1–20 pages and no legacy fields")
+    clean=[]
+    for page in pages:
+        if not isinstance(page,dict): raise ValueError("Invalid page")
+        ident=identifier(page.get("id"))
+        label=text(page.get("label"),100,"page name")
+        children=page.get("children")
+        if not isinstance(children,list) or len(children)>MAX_NODES: raise ValueError("Invalid page children")
+        clean.append({"id":ident,"label":label,"children":[node(f,1) for f in children]})
+    return {**base,"schema_version":2,"pages":clean}
+
+def input_fields(schema):
+    def visit(nodes):
+        for f in nodes:
+            if f["type"] in INPUT_TYPES: yield f
+            elif f["type"] in CONTAINER_TYPES: yield from visit(f["children"])
+    if "pages" in schema:
+        for page in schema["pages"]: yield from visit(page["children"])
+    else:
+        yield from visit(schema["fields"])
 
 def validate_values(schema, values):
     if not isinstance(values,dict): raise ValueError("Invalid submission")
     out = {}
-    fields = {f["id"]:f for f in schema["fields"] if f["type"]!="heading"}
+    fields = {f["id"]:f for f in input_fields(schema)}
     if set(values)-set(fields): raise ValueError("Unknown field")
     for key,f in fields.items():
-        v = values.get(key, False if f["type"]=="checkbox" else "")
-        if f["type"]=="checkbox":
+        kind=f["type"]
+        v = values.get(key, False if kind=="checkbox" else "")
+        if kind=="checkbox":
             if type(v) is not bool: raise ValueError("Invalid checkbox")
             if f["required"] and not v: raise ValueError(f["label"]+" is required")
-        elif f["type"]=="number":
+        elif kind=="number":
             if v != "" and (type(v) not in (float,int) or not -1e15 <= v <= 1e15): raise ValueError("Invalid number")
             if f["required"] and v=="": raise ValueError(f["label"]+" is required")
         else:
             if not isinstance(v,str) or len(v)>10000: raise ValueError("Invalid text")
             if f["required"] and not v.strip(): raise ValueError(f["label"]+" is required")
+            if v and kind=="select" and v not in f["options"]: raise ValueError("Invalid select option")
+            if v and kind=="email" and (len(v)>254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",v)): raise ValueError("Invalid email")
+            if v and kind=="date":
+                try:
+                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",v): raise ValueError()
+                    datetime.date.fromisoformat(v)
+                except ValueError: raise ValueError("Invalid date")
         out[key]=v
     return out
 

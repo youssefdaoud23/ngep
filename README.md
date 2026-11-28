@@ -1,6 +1,6 @@
 # DXP Studio
 
-An independent, self-hosted low-code application studio. Version 0.1.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.2.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -29,11 +29,13 @@ ssh -L 8099:127.0.0.1:8099 user@your-server
 
 ## First application
 
-1. Sign in, create an application, add fields from the component palette.
-2. Drag fields to reorder or use the arrows. Edit labels and required options.
-3. Save the draft and preview it. Publish a snapshot when satisfied.
-4. Open the published runtime, fill the form, submit and view submissions in Studio.
+1. Sign in and create an application. Add pages and layout containers (sections or two-column grids).
+2. Click or drag components from the palette; drag component headers to reorder or drop them into another container or page. Use the Move to property for keyboard-accessible relocation. Select components to edit labels, required flags, hints, placeholders and dropdown options. Refresh canvas to see property edits.
+3. Save the draft and preview all pages. Publish a snapshot when satisfied.
+4. Open the published runtime, navigate the pages and submit a single combined record. Required fields on all pages are validated before submission.
 5. Edit the draft again: published version stays unchanged until you publish it again.
+
+Existing 0.1 drafts automatically open as a single page in the editor; the conversion is written only when you save. Old published versions and submissions are retained and readable. No database migration is required. Limits: 20 pages, 100 total components, four component nesting levels. This is a dependency-free designer, not yet a React/Puck implementation. The runtime is a multi-page form, not an arbitrary code/app runtime.
 
 ## Optional n8n integration
 

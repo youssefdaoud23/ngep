@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.0 — 2026-11-28
+Multi-page application designer, nested sections and two-column layouts, drag/drop between containers and pages, editable input properties, dropdown, date, email, paragraph and divider components, multi-page preview and runtime. Backward-compatible schema v2 and server-side validation with integration tests. No database migration or network configuration change. React/Puck and dynamic data bindings remain future work.
+
 ## 0.1.1 — 2026-11-28
 Default IPv4 host binding 0.0.0.0:8099, configurable private network allowlist with public peers and forwarding headers rejected before authentication. Documented router/firewall limitations and stricter LAN configuration. No database schema change.
 

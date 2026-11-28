@@ -89,4 +89,51 @@ class StudioTest(unittest.TestCase):
         self.request("/api/logout",{},csrf)
         self.request("/api/apps",expected=401)
 
+    def test_v2_nested_pages_and_legacy_upgrade(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        legacy={"name":"Legacy","fields":[{"id":"qty","type":"number","label":"Quantity","required":True}]}
+        ident=self.request("/api/apps",legacy,csrf,201)["id"]
+        p="/api/apps/"+ident
+        self.request(p+"/publish",{},csrf)
+        self.request(p+"/submit",{"version":1,"values":{"qty":7}},csrf,201)
+        schema={"name":"Order","schema_version":2,"workflow":False,"pages":[
+            {"id":"first","label":"Details","children":[{"id":"group","type":"section","label":"Details","children":[
+                {"id":"qty","type":"number","label":"Quantity","required":True},
+                {"id":"email","type":"email","label":"Email","required":True},
+                {"id":"layout","type":"columns","label":"More","children":[{"id":"date","type":"date","label":"Date","required":True},{"id":"choice","type":"select","label":"Choice","options":["A","B"],"required":True}]}]}]},
+            {"id":"second","label":"Confirm","children":[{"id":"explain","type":"paragraph","label":"Info","content":"Test"},{"id":"agree","type":"checkbox","label":"Confirm","required":True}]}]}
+        self.request(p,schema,csrf)
+        self.assertIn("fields",self.request(p+"/runtime")["schema"])
+        self.assertEqual(self.request(p+"/publish",{},csrf)["version"],2)
+        self.assertEqual(self.request(p+"/runtime")["schema"]["pages"][1]["label"],"Confirm")
+        values={"qty":2,"email":"sample@example.com","date":"2026-11-28","choice":"A","agree":True}
+        for invalid in ({"choice":"C"},{"date":"2026-02-30"},{"email":"bad"},{"agree":False},{"qty":""},{"group":"bad"}):
+            self.request(p+"/submit",{"version":2,"values":{**values,**invalid}},csrf,400)
+        self.request(p+"/submit",{"version":2,"values":values},csrf,201)
+        rows=self.request(p+"/submissions")
+        self.assertEqual(rows[0]["values"],values)
+        self.assertEqual(rows[1]["values"],{"qty":7})
+        self.assertEqual(rows[1]["version"],1)
+
+    def test_schema_limits(self):
+        import copy
+        from studio import validate_schema
+        base={"name":"Test","schema_version":2,"pages":[{"id":"page","label":"Page","children":[{"id":"s","type":"select","label":"Choice","options":["A"]}]}]}
+        for change in (
+            lambda x:x["pages"].append(copy.deepcopy(x["pages"][0])),
+            lambda x:x["pages"][0]["children"][0].update(options=["A","A"]),
+            lambda x:x["pages"][0]["children"][0].update(children=[]),
+            lambda x:x.update(fields=[]),
+            lambda x:x.update(pages=[]),
+            lambda x:x["pages"][0]["children"][0].update(id="page"),
+        ):
+            v=copy.deepcopy(base);change(v)
+            with self.assertRaises(ValueError): validate_schema(v)
+        deep=copy.deepcopy(base)
+        nodes=deep["pages"][0]["children"]
+        for i in range(4): nodes=[{"id":"group"+str(i),"label":"Group","type":"section","children":nodes}]
+        deep["pages"][0]["children"]=nodes
+        with self.assertRaises(ValueError): validate_schema(deep)
+
 if __name__=="__main__": unittest.main()
