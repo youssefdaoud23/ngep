@@ -20,6 +20,7 @@ import sap_demo
 import sap_transactions
 import offline_sync
 import app_package
+import diagnostics
 DEMO_SERVICE=None
 
 DB = os.getenv("NGEP_DB", "studio.db")
@@ -491,7 +492,7 @@ class BoundedServer(ThreadingHTTPServer):
         super().__init__(addr,handler)
     def process_request(self,request,client_address):
         if not self.slots.acquire(blocking=False):
-            self.shutdown_request(request);return
+            diagnostics.event("overload");self.shutdown_request(request);return
         try:super().process_request(request,client_address)
         except Exception:
             self.slots.release();raise
@@ -567,8 +568,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.dispatch("POST")
 
     def dispatch(self,method):
+        started=time.monotonic()
         if not allowed_peer(self.client_address[0], ALLOWED_NETWORKS) or any(h in self.headers for h in PROXY_HEADERS):
             self.close_connection = True
+            diagnostics.record(403,time.monotonic()-started)
             return self.respond(403,{"error":"Direct access from an allowed private network is required"})
         path=urlsplit(self.path).path
         self.actor=None;self.response_status=500
@@ -582,7 +585,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     actor=self.actor or {}
                     with db() as c: identity.audit(c,actor.get("username","anonymous"),actor.get("role","none"),method,path,self.response_status,self.client_address[0])
-                except Exception:self.log_error("Audit persistence failed")
+                except Exception:diagnostics.event("audit_errors");self.log_error("Audit persistence failed")
+            diagnostics.record(self.response_status,time.monotonic()-started)
 
     def redirect(self,url,cookies=()):
         self.response_status=303;self.send_response(303)
@@ -627,6 +631,12 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/agent/"):return self.agent_route(method,path)
         if method=="GET":
             if path=="/health": return self.respond(200,{"status":"ok"})
+            if path=="/ready":
+                try:
+                    if not PG_DSN and not Path(DB).is_file():raise RuntimeError()
+                    with db() as c:ok=diagnostics.ready(c)
+                except Exception:ok=False
+                return self.respond(200 if ok else 503,{"status":"ready" if ok else "unavailable"})
             assets={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8"),"/offline.js":("offline.js","text/javascript; charset=utf-8"),"/sw.js":("sw.js","text/javascript; charset=utf-8"),"/manifest.webmanifest":("manifest.webmanifest","application/manifest+json"),"/icon.svg":("icon.svg","image/svg+xml")}
             if path in assets:
                 file,ctype=assets[path]
@@ -686,6 +696,8 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("UPDATE users SET password_hash=?,revision=revision+1 WHERE id=?",(encoded,self.actor["id"]))
                 c.commit()
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if method=="GET" and path=="/api/admin/diagnostics":
+            with db() as c:return self.respond(200,diagnostics.report(c))
         if path=="/api/admin/agents":
             with db() as c:
                 if method=="GET":return self.respond(200,agent_access.keys(c))

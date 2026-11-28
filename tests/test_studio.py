@@ -689,4 +689,18 @@ class StudioTest(unittest.TestCase):
         self.request(p+"/rollback",{"version":1,"expected_revision":r["revision"],"confirm":True},ucsrf,403)
         self.request("/api/packages/import",{"name":"Forbidden","package":package,"confirm":True},ucsrf,403)
 
+    def test_readiness_and_diagnostics(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.assertEqual(self.request("/ready"),{"status":"ready"})
+        self.request("/api/admin/diagnostics",expected=401)
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        report=self.request("/api/admin/diagnostics")
+        self.assertTrue(report["ready"]);self.assertIn(report["database"],("sqlite","postgresql"))
+        self.assertGreater(report["process"]["requests"],0)
+        self.assertNotIn("test-password-only",json.dumps(report))
+        self.request("/api/admin/users",{"username":"diag-user","password":"diag-test-password","role":"developer"},csrf,201)
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.request("/api/login",{"user":"diag-user","password":"diag-test-password"})
+        self.request("/api/admin/diagnostics",expected=403)
+
 if __name__=="__main__": unittest.main()

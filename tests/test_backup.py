@@ -1,0 +1,30 @@
+import os,tempfile,unittest
+from pathlib import Path
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import backup,database,studio,vault
+class BackupTest(unittest.TestCase):
+    def test_verified_backup_and_non_destructive_staging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/"source.db";key=root/"key";dest=root/"snapshot";restored=root/"restored"
+            c=database.connect(source)
+            try:
+                studio.initialize_schema(c,recover=False)
+                v=vault.Vault(c,key)
+                v.save(c,{},"fixture",{"kind":"compatible","origin":"https://example.com","model":"fixture","token":"backup-secret","credential_action":"replace"})
+                c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",("a","Fixture",'{"name":"Fixture"}'))
+                c.commit()
+            finally:c.close()
+            before=source.read_bytes();original_key=key.read_bytes()
+            lock=vault.instance_lock(source)
+            try:
+                with self.assertRaises(RuntimeError):backup.create(source,key,dest)
+            finally:os.close(lock)
+            self.assertFalse(dest.exists())
+            self.assertEqual(backup.create(source,key,dest)["tables"]["apps"],1)
+            self.assertEqual(backup.stage_restore(dest,restored)["status"],"verified")
+            with self.assertRaises(FileExistsError):backup.stage_restore(dest,restored)
+            self.assertEqual((restored/"master.key").read_bytes(),original_key)
+            self.assertEqual(source.read_bytes(),before);self.assertEqual(key.read_bytes(),original_key)
+            with (dest/"studio.db").open("ab") as h:h.write(b"tampered")
+            with self.assertRaises(ValueError):backup.verify(dest)
+            self.assertEqual(backup.verify(restored)["status"],"verified")

@@ -11,4 +11,4 @@ services:
         target: /tls
         read_only: true
     healthcheck:
-      test: ["CMD","python","-c","import urllib.request,ssl; urllib.request.urlopen('https://127.0.0.1:8080/health',context=ssl._create_unverified_context(),timeout=3)"]
+      test: ["CMD","python","-c","import urllib.request,ssl; urllib.request.urlopen('https://127.0.0.1:8080/ready',context=ssl._create_unverified_context(),timeout=3)"]
