@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.0 — 2026-11-28
+Scoped MCP agent keys, expiry/revocation, official SDK stdio bridge, read-only draft tools and human-reviewed draft proposal queue. No direct draft mutation or publication by agents; protected integration references. Additive database migration.
+
 ## 0.11.0 — 2026-11-28
 Published application launchpad, categories, search, personal favorites, versioned descriptions/icons and authenticated deep links. Runtime users start in their assigned app catalog. Additive migration.
 

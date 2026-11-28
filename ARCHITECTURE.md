@@ -53,6 +53,9 @@ Allowlisted GET query names declared by immutable API operations; published widg
 ## Launchpad (0.11)
 Published snapshot metadata, scoped list query, account-specific persistent favorites and authenticated runtime deep links. No access inferred from favorite or link. Metadata versioned with published app, no draft information in launchpad. Additive table only.
 
+## Agent access (0.12)
+Separate TLS/loopback-only bearer endpoints, SHA-256 digests of high-entropy tokens, explicit app grants and read/propose permissions. The local stdio bridge exposes only scoped list/read/proposal operations. Human-reviewed proposal queue uses optimistic draft revisions, protected integration bindings and current credential validity. Acceptance is a draft transaction; published data remains immutable. No general session authentication, shell, records or provider credentials through agent access. No live client acceptance yet.
+
 ## Network boundary (0.1.1)
 Default host binding is all IPv4 interfaces on port 8099. Application requests require a direct socket peer in configured RFC1918 subnets or 127.0.0.1. Common forwarding headers are rejected; they are never trusted for source attribution. CIDRs can be narrowed to a specific LAN. This is defense in depth, not a replacement for a Docker-aware firewall and router policy: SNAT and proxies can obscure peer identity. Public tunnels and reverse proxies are unsupported. Existing .env files and volumes are unchanged.
 

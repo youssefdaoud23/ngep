@@ -26,7 +26,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.8.4 source: opt-in OIDC authorization code + PKCE and explicit linked accounts.
 - [x] 0.9.0 source: responsive themes/layouts, searchable palette, templates, new components, duplicate/undo/redo and optimistic atomic publication; acceptance pending.
 - [x] 0.9.0–0.10.1: designer, analytics, business rules and query/action bindings passed full CI (46149924555 latest).
-- [x] 0.11.0 source: published launchpad metadata, search/category/favorites, scoped deep links; CI pending.
+- [x] 0.11.0 source: published launchpad metadata, search/category/favorites, scoped deep links.
+- [x] 0.12.0 source: scoped expiring agent credentials, stdio MCP bridge, human-reviewed draft proposals; CI pending.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 
 ## Planned releases in order
@@ -55,8 +56,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - SAP: real service compatibility, transactional test cases and SAP authorization mapping. Native ABAP/Fiori coverage remains a separate research track.
 - Packaging: license selection and third-party license inventory, template catalog and marketplace only after governance.
 
-## Current milestone: v0.11
+## Current milestone: v0.12
 
 Implemented first source increment: deny-by-default server-side permission model for runtime users, managed local accounts, explicit app grants, scoped runtime data access and request audit. CI acceptance pending. Keep the environment-configured bootstrap admin for recovery. Do not enable public exposure or claim enterprise production readiness. AI provider vault and management UI added in 0.8.1. General integration vault added in 0.8.2; TLS and offline master-key rotation in 0.8.3. OIDC foundation added in 0.8.4. Real IdP acceptance, provider logout synchronization and stronger audit/revocation tests remain.
 
-Visual designer foundation delivered in 0.9.0. Data-bound metrics and charts added in 0.9.1. Declarative business rules added in 0.10.0, typed GET parameter bindings and action buttons in 0.10.1; launchpad added in 0.11.0; next scoped MCP access. The editor remains framework-free; React/Puck migration is not required for current compatibility. Real deployment, IdP and integration acceptance remain external gates.
+Visual designer foundation delivered in 0.9.0. Data-bound metrics and charts added in 0.9.1. Declarative business rules added in 0.10.0, typed GET parameter bindings and action buttons in 0.10.1; launchpad added in 0.11.0; scoped MCP access added in 0.12.0; next PostgreSQL migration and relational data work. The editor remains framework-free; React/Puck migration is not required for current compatibility. Real deployment, IdP and integration acceptance remain external gates.

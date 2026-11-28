@@ -13,6 +13,7 @@ import vault
 import oidc
 import analytics
 import business_rules
+import agent_access
 
 DB = os.getenv("NGEP_DB", "studio.db")
 VAULT_KEY_FILE=os.getenv("NGEP_VAULT_KEY_FILE",DB+".vault-key")
@@ -101,6 +102,7 @@ def initialize():
         identity.initialize(c)
         c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
         oidc.initialize(c)
+        agent_access.initialize(c)
         VAULT=vault.Vault(c,VAULT_KEY_FILE)
 
 def validate_schema(value):
@@ -565,7 +567,32 @@ class Handler(BaseHTTPRequestHandler):
             SESSIONS[sid]=(csrf,now+28800,actor["id"],actor["revision"])
             ATTEMPTS.pop(self.client_address[0],None)
         return sid,csrf
+    def agent_transport(self):
+        return isinstance(self.connection,ssl.SSLSocket) or self.client_address[0]=="127.0.0.1"
+    def agent_route(self,method,path):
+        if not self.agent_transport():return self.respond(403,{"error":"Agent API requires HTTPS or direct loopback"})
+        # Bearer auth is a separate boundary, never a session or an administrator identity.
+        with db() as c:
+            if method=="POST":c.execute("BEGIN IMMEDIATE")
+            actor=agent_access.authenticate(c,self.headers.get("Authorization",""))
+            if not actor:return self.respond(401,{"error":"Invalid or expired agent credential"})
+            self.actor={"username":"agent:"+actor["id"],"role":"agent"}
+            if method=="GET" and path=="/api/agent/apps":return self.respond(200,agent_access.apps(c,actor))
+            match=re.fullmatch(r"/api/agent/apps/([a-f0-9]{24})/(draft|proposal)",path)
+            if not match:return self.respond(404,{"error":"Unknown agent operation"})
+            ident,action=match.groups()
+            if not agent_access.allowed(c,actor,ident):return self.respond(404,{"error":"Application not found"})
+            app=c.execute("SELECT * FROM apps WHERE id=?",(ident,)).fetchone()
+            if not app:return self.respond(404,{"error":"Application not found"})
+            if method=="GET" and action=="draft":return self.respond(200,{"id":ident,"schema":json.loads(app["draft"]),"revision":app["draft_revision"],"published":app["published"]})
+            if method=="POST" and action=="proposal":
+                if actor["mode"]!="propose":return self.respond(403,{"error":"Read-only credential"})
+                pid=agent_access.proposal(c,actor,app,self.body(),validate_schema,check_bindings)
+                c.commit()
+                return self.respond(201,{"id":pid,"status":"pending"})
+            return self.respond(405,{"error":"Method not supported"})
     def route(self,method,path):
+        if path.startswith("/api/agent/"):return self.agent_route(method,path)
         if method=="GET":
             if path=="/health": return self.respond(200,{"status":"ok"})
             assets={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/style.css":("style.css","text/css; charset=utf-8")}
@@ -624,6 +651,39 @@ class Handler(BaseHTTPRequestHandler):
                 c.execute("UPDATE users SET password_hash=?,revision=revision+1 WHERE id=?",(encoded,self.actor["id"]))
                 c.commit()
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
+        if path=="/api/admin/agents":
+            with db() as c:
+                if method=="GET":return self.respond(200,agent_access.keys(c))
+                if not self.agent_transport():return self.respond(403,{"error":"Credential issuance requires HTTPS or direct loopback"})
+                body=self.body()
+                c.execute("BEGIN IMMEDIATE")
+                result=agent_access.issue(c,body);c.commit()
+                return self.respond(201,result)
+        revoke_match=re.fullmatch(r"/api/admin/agents/([a-f0-9]{24})/revoke",path)
+        if method=="POST" and revoke_match:
+            if self.body().get("confirm") is not True:raise ValueError("Confirm revocation")
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                result=c.execute("UPDATE agent_keys SET revoked=1 WHERE id=?",(revoke_match.group(1),))
+                if not result.rowcount:return self.respond(404,{"error":"Credential not found"})
+                c.commit()
+            return self.respond(200,{"ok":True})
+        if method=="GET" and path=="/api/agent-proposals":
+            offset=int(parse_qs(urlsplit(self.path).query).get("offset",["0"])[0])
+            if not 0<=offset<=100000:raise ValueError("Invalid offset")
+            with db() as c:return self.respond(200,agent_access.list_proposals(c,offset))
+        proposal_match=re.fullmatch(r"/api/agent-proposals/([a-f0-9]{24})",path)
+        if proposal_match:
+            ident=proposal_match.group(1)
+            with db() as c:
+                if method=="GET":
+                    result=agent_access.detail(c,ident)
+                    return self.respond(200,result) if result else self.respond(404,{"error":"Proposal not found"})
+                c.execute("BEGIN IMMEDIATE")
+                result=agent_access.review(c,ident,self.actor["username"],self.body(),validate_schema,check_bindings)
+                if not result:return self.respond(404,{"error":"Proposal not found"})
+                c.commit()
+            return self.respond(200,{"ok":True})
         if path=="/api/admin/credentials":
             with db() as c:
                 if method=="GET":return self.respond(200,{"credentials":VAULT.integration_list(c),"bindings":integration_bindings(),"legacy_rest_aliases":sorted(API_TOKENS)})

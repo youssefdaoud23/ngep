@@ -486,4 +486,56 @@ class StudioTest(unittest.TestCase):
         self.client=admin
         self.request("/api/admin/users/"+uid,{"revision":2,"role":"user","enabled":True,"grants":[]},csrf)
 
+    def test_agent_scoped_proposals_and_stdio(self):
+        import asyncio
+        from mcp import ClientSession,StdioServerParameters
+        from mcp.client.stdio import stdio_client
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        schema={"name":"Agent fixture","schema_version":2,"pages":[{"id":"p","label":"Page","children":[{"id":"f","type":"text","label":"Name"}]}]}
+        aid=self.request("/api/apps",schema,csrf,201)["id"];p="/api/apps/"+aid
+        other=self.request("/api/apps",{**schema,"name":"Not assigned"},csrf,201)["id"]
+        self.publish(p,csrf);draft=self.request(p)
+        key=self.request("/api/admin/agents",{"label":"Test MCP","mode":"propose","days":1,"apps":[aid]},csrf,201)
+        read_key=self.request("/api/admin/agents",{"label":"Read MCP","mode":"read","days":1,"apps":[aid]},csrf,201)
+        self.assertNotIn(key["token"],json.dumps(self.request("/api/admin/agents")))
+        def agent(route,body=None,expected=200,token=key["token"]):
+            req=urllib.request.Request(self.base+route,data=None if body is None else json.dumps(body).encode(),headers={"Content-Type":"application/json","Authorization":"Bearer "+token})
+            try:res=urllib.request.urlopen(req,timeout=5)
+            except urllib.error.HTTPError as e:res=e
+            with res:self.assertEqual(res.code,expected);return json.load(res)
+        prefix="/api/agent/apps/"
+        self.assertEqual([x["id"] for x in agent("/api/agent/apps")],[aid])
+        agent(prefix+other+"/draft",expected=404)
+        agent("/api/admin/users",expected=401)
+        updated={**schema,"name":"Proposed name"}
+        proposal={"schema":updated,"expected_revision":draft["revision"],"summary":"Rename example","confirm":True}
+        agent(prefix+aid+"/proposal",proposal,403,read_key["token"])
+        agent(prefix+aid+"/proposal",{**proposal,"schema":{**updated,"workflow":True}},400)
+        agent(prefix+aid+"/proposal",{**proposal,"confirm":False},400)
+        # Real stdio session using official MCP SDK, not a mocked protocol.
+        token_file=Path(self.tmp.name)/"mcp-token";token_file.write_text(key["token"]);token_file.chmod(0o600)
+        async def exercise():
+            params=StdioServerParameters(command=sys.executable,args=[str(Path(__file__).resolve().parents[1]/"ngep_mcp.py")],env={**os.environ,"NGEP_AGENT_URL":self.base,"NGEP_AGENT_TOKEN_FILE":str(token_file)})
+            async with stdio_client(params) as (reader,writer):
+                async with ClientSession(reader,writer) as session:
+                    await session.initialize()
+                    self.assertEqual({t.name for t in (await session.list_tools()).tools},{"list_apps","read_draft","propose_draft"})
+                    listed=await session.call_tool("list_apps",{});self.assertFalse(listed.isError)
+                    self.assertIn(aid,json.dumps(listed.model_dump(mode="json")))
+                    denied=await session.call_tool("read_draft",{"application_id":other});self.assertTrue(denied.isError)
+                    result=await session.call_tool("propose_draft",{"application_id":aid,"expected_revision":draft["revision"],"schema":updated,"summary":"Rename from stdio","confirm":True})
+                    self.assertFalse(result.isError)
+        asyncio.run(exercise())
+        self.assertEqual(self.request(p)["draft"]["name"],schema["name"])
+        pending=self.request("/api/agent-proposals")["proposals"]
+        pid=next(x["id"] for x in pending if x["summary"]=="Rename from stdio")
+        self.request("/api/agent-proposals/"+pid,{"action":"accept","confirm":True},csrf)
+        self.assertEqual(self.request(p)["draft"]["name"],updated["name"])
+        self.assertEqual(self.request(p+"/runtime")["schema"]["name"],schema["name"])
+        agent(prefix+aid+"/proposal",proposal,400)
+        self.request("/api/admin/agents/"+key["id"]+"/revoke",{"confirm":True},csrf)
+        agent("/api/agent/apps",expected=401)
+        token_file.unlink()
+
 if __name__=="__main__": unittest.main()

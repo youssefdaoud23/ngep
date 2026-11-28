@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.11.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.12.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -42,6 +42,19 @@ Open Business rules in the visual designer. Define show/hide conditions, conditi
 ## Application launchpad (0.11)
 
 Runtime users start in a dedicated launchpad listing only their assigned published apps. Developers and administrators can open it from Studio. Search names/descriptions/categories, filter by category or favorites, and mark personal favorites. In the designer, set category, description and an icon under Launchpad; these settings appear only after publication. Published names and descriptions never expose draft changes. Runtime links use #app/<id>, work after signing in, and require the same server-side app authorization. Favorites persist per account and do not grant access. Existing apps appear under Uncategorized.
+
+## MCP coding-agent integration (0.12)
+
+NGEP exposes an optional local stdio MCP bridge using the official Python SDK (1.x). It does not run Claude Code or Codex inside the server. Create a credential in Administration → Agent credentials with a 1–30 day expiry, selected applications and read or propose permission. Issuance and agent API calls require direct HTTPS (direct loopback HTTP is allowed for development). Copy the one-time token into a private 0600 file on the agent machine. Never commit it. Install the bridge on the coding-agent machine:
+
+```sh
+python3 -m venv .mcp-venv
+.mcp-venv/bin/pip install -r requirements-mcp.txt
+```
+
+Set NGEP_AGENT_URL to your trusted HTTPS origin, NGEP_AGENT_TOKEN_FILE to the absolute path of the token file, and optionally NGEP_AGENT_CA_FILE to your trusted CA bundle. Do not disable certificate validation. Launch command is the absolute path of .mcp-venv/bin/python, with one argument: the absolute path of ngep_mcp.py. Configure those environment variables in your MCP host; do not put the actual token in command arguments or a committed config. For Claude Code, use a local stdio MCP server configuration; for Codex, use a [mcp_servers.ngep] entry in its local config.toml. See MCP.md for examples. No public exposure or forwarding is required.
+
+Tools: list_apps, read_draft, propose_draft. Propose mode still cannot write directly: a developer/admin must open Agent proposals, inspect the proposed/current JSON, and explicitly accept into a draft or reject. Acceptance checks the original draft revision and active credential; nothing is published automatically. Agents cannot execute workflows, use integrations, access records or credentials, or change existing integration bindings. Revocation takes effect for subsequent calls and blocks pending proposal acceptance. Only credential hashes are stored. Draft content can contain sensitive information; grant carefully. Real Claude Code/Codex client acceptance remains pending; CI exercises the standard stdio protocol through the official SDK.
 
 ## First application
 
