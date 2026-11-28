@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.24.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.24.1 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Neptune export inventory (0.24.1)
+
+Migration Studio accepts the observed Base64 JSON .planet9 single-app envelope. It reports object hierarchy, UI5 classes, attribute counts, scripts, bindings and model dependencies without returning source values or creating a draft. The first adapter was verified against two publicly distributed Neptune tutorial exports and independently authored fixtures. Other export encodings and application structures are not assumed compatible. No source execution, actual app conversion or runtime certification.
 
 ## Native workflow lab (0.24)
 

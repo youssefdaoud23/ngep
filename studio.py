@@ -24,6 +24,7 @@ import app_package
 import diagnostics
 import migration_analyzer
 import migration_bundle
+import planet9_inventory
 import ui5_assets
 import request_json
 DEMO_SERVICE=None
@@ -1062,8 +1063,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(201,{"id":ident})
         if method=="POST" and path in ("/api/migration/analyze","/api/migration/create"):
             body=self.body()
-            if "archive_b64" in body:
-                if "source" in body:raise ValueError("Choose one source format")
+            if sum(key in body for key in ("source","archive_b64","planet9_b64"))!=1:raise ValueError("Choose one source format")
+            if "planet9_b64" in body:
+                if path.endswith("/create") or "convert_views" in body:raise ValueError("Neptune export inventory is read-only")
+                report=planet9_inventory.analyze(body["planet9_b64"])
+            elif "archive_b64" in body:
                 convert=body.get("convert_views",False)
                 if path.endswith("/create") and convert is not True:raise ValueError("ZIP inventory is read-only unless literal conversion is explicitly requested")
                 report=migration_bundle.analyze(body["archive_b64"],validate_schema,convert_views=convert,name=body.get("name"))

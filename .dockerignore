@@ -33,6 +33,7 @@ web/**
 !backup.py
 !migration_analyzer.py
 !migration_bundle.py
+!planet9_inventory.py
 !ui5_assets.py
 !request_json.py
 !frontend/package.json
