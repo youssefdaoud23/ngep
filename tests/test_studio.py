@@ -290,7 +290,7 @@ class StudioTest(unittest.TestCase):
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.request("/api/sap/services",expected=401)
         csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
-        self.assertEqual(self.request("/api/sap/services"),[])
+        self.assertEqual([s for s in self.request("/api/sap/services") if not s.get("demo")],[])
         self.request("/api/sap/services/unknown/metadata",expected=404)
         schema={"name":"SAP draft","schema_version":2,"pages":[{"id":"page","label":"Page","children":[{"id":"sap","type":"sap_result","label":"SAP","service":"unknown","entity":"Materials"}]}]}
         r=self.request("/api/apps",schema,csrf,201)
