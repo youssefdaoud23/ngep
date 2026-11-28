@@ -57,8 +57,9 @@ class StudioTest(unittest.TestCase):
         try: res=self.client.open(req,timeout=5)
         except urllib.error.HTTPError as e: res=e
         with res:
-            self.assertEqual(res.code,expected)
-            return json.load(res)
+            payload=json.load(res)
+            self.assertEqual(res.code,expected,str(payload))
+            return payload
     def test_network_policy(self):
         from studio import parse_allowed_networks, allowed_peer, DEFAULT_NETWORKS
         defaults=parse_allowed_networks(DEFAULT_NETWORKS)

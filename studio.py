@@ -417,8 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             self.actor=actor
             sid,csrf=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
             with LOCK:
-                for key,(_,until) in list(SESSIONS.items()):
-                    if until<=now: SESSIONS.pop(key,None)
+                for key,item in list(SESSIONS.items()):
+                    if item[1]<=now: SESSIONS.pop(key,None)
                 SESSIONS[sid]=(csrf,now+28800,actor["id"],actor["revision"])
                 ATTEMPTS.pop(ip,None)
             return self.respond(200,{"csrf":csrf,"user":actor["username"],"role":actor["role"],"bootstrap":actor["id"]=="root"},cookie=self.cookie(sid,28800))
