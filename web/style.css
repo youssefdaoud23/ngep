@@ -138,3 +138,5 @@ body[data-screen=designer] .workspace>.canvas{background:var(--surface-canvas);p
 @media(max-width:1350px){.designer-pane-controls{display:none}}
 
 .designer-library .palette-component{color:var(--ink)}.designer-library .palette-component:hover{color:var(--accent-ink)}
+
+.designer-library .palette-component span:not(.palette-plus){color:inherit;font-size:inherit}
