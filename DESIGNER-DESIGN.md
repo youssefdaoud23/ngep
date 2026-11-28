@@ -16,3 +16,8 @@ Use mature low-code IDE conventions: a component library, hierarchical outline, 
 - Complete typed React inspectors for advanced binding, analytics, actions and application settings.
 - Reusable user-owned component blocks with explicit cloning/remapping and versioned definitions, not arbitrary code; validate dependencies and prevent silent loss.
 - More capable visual runtime components, data grids, accessibility and usability testing. Keep real Neptune migration behavior and external integrations separately certified.
+
+
+## 0.30 reusable blocks and adjustable panels
+
+Private account-owned reusable component snapshots, versioned independently of app publication. Extract only the supported local input/display/layout subtree after canonical validation. Reject all contextual dependencies, including incoming/outgoing rules and mappings, API parameter sources and action/integration nodes. Insertion is an independent fresh-ID copy at current page root; normal draft limits, undo/redo, save and publish still apply. No live linking or cross-account sharing. Desktop width presets are persisted locally, and additional typed width/tone/size controls are React-driven. Advanced binding/analytics/actions remain separate work.

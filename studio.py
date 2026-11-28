@@ -10,6 +10,7 @@ import native_workflow
 import workflow_store
 import workflow_runs
 import samples
+import reusable_blocks
 import ai_builder
 import sap_connector
 import identity
@@ -119,6 +120,7 @@ def initialize_schema(c,recover=True):
     automation.initialize(c,recover=recover)
     workflow_store.initialize(c)
     workflow_runs.initialize(c,recover=recover)
+    reusable_blocks.initialize(c)
     identity.initialize(c)
     c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
     oidc.initialize(c)
@@ -1110,6 +1112,31 @@ class Handler(BaseHTTPRequestHandler):
                 else:c.execute("DELETE FROM app_favorites WHERE actor_id=? AND app_id=?",(self.actor["id"],ident))
                 c.commit()
             return self.respond(200,{"favorite":favorite})
+        if path=="/api/blocks":
+            owner=self.actor["id"]
+            if method=="GET":
+                with db() as c:return self.respond(200,reusable_blocks.list_blocks(c,owner))
+            body=self.body();native_workflow.shape(body,("name","schema","component_id","confirm"))
+            if body["confirm"] is not True:raise ValueError("Confirm block creation")
+            with db() as c:result=reusable_blocks.create(c,owner,body["name"],body["schema"],body["component_id"],validate_schema)
+            return self.respond(201,result)
+        block_match=re.fullmatch(r"/api/blocks/([a-f0-9]{24})/(versions|instantiate)",path)
+        if block_match:
+            ident,action=block_match.groups();owner=self.actor["id"]
+            try:
+                with db() as c:
+                    if method=="GET" and action=="versions":result=reusable_blocks.history(c,owner,ident)
+                    elif method=="POST" and action=="versions":
+                        body=self.body();native_workflow.shape(body,("expected_version","schema","component_id","confirm"))
+                        if body["confirm"] is not True:raise ValueError("Confirm block version creation")
+                        result=reusable_blocks.new_version(c,owner,ident,body["expected_version"],body["schema"],body["component_id"],validate_schema)
+                    elif method=="POST" and action=="instantiate":
+                        body=self.body();native_workflow.shape(body,("version","confirm"))
+                        if body["confirm"] is not True:raise ValueError("Confirm block insertion")
+                        result=reusable_blocks.instantiate(c,owner,ident,body["version"],validate_schema)
+                    else:return self.respond(405,{"error":"Method not supported"})
+            except workflow_store.Conflict as exc:return self.respond(409,{"error":str(exc)})
+            return self.respond(404,{"error":"Block or version not found"}) if result is None else self.respond(201 if method=="POST" and action=="versions" else 200,result)
         if path=="/api/samples":
             if method=="GET":return self.respond(200,samples.CATALOG)
             body=self.body();native_workflow.shape(body,("sample","confirm"))
