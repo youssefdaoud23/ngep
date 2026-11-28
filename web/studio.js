@@ -33,7 +33,7 @@ async function home(){
   // Existing actions remain keyboard-accessible. The permanent navigation is
   // the primary way to switch modules; this row provides familiar shortcuts.
   const shortcuts=el("div",undefined,"workspace-shortcuts");
-  shortcuts.append(btn("Launchpad",launchpad),btn("Database",databaseHome),btn("API Designer",connectionsHome),btn("Automation",automationHome),btn("NGEP AI",aiHome),btn("SAP Connector",sapHome),btn("Agent proposals",()=>agentProposals()));
+  shortcuts.append(btn("Migration Studio",migrationHome),btn("Launchpad",launchpad),btn("Database",databaseHome),btn("API Designer",connectionsHome),btn("Automation",automationHome),btn("NGEP AI",aiHome),btn("SAP Connector",sapHome),btn("Agent proposals",()=>agentProposals()));
   if(currentUser?.role==="admin")shortcuts.append(btn("Administration",adminHome));
   if(NGEP_OFFLINE.supported())shortcuts.append(btn("Offline outbox",offlineOutbox));
   if(!currentUser?.bootstrap)shortcuts.append(btn("Change password",passwordHome));
@@ -118,6 +118,28 @@ async function runtime(id){
     await hydrateGrids(p,context);await hydrateAnalytics(p,context)
   }));
   root.append(p);await hydrateGrids(p,context);hydrateApiWidgets(p,context);hydrateSapWidgets(p,context);await hydrateAnalytics(p,context)
+}
+function migrationHome(){
+  app=null;dirty=false;reset("migration");
+  const bar=el("div",undefined,"toolbar page-heading"),title=el("div",undefined,"heading-copy");title.append(el("div","LEGACY APPLICATION MODERNIZATION","eyebrow"),el("h1","Migration Studio"),el("p","Analyze authorized UI5 source files before converting to native NGEP applications."));bar.append(title);root.append(bar);
+  const panel=el("section",undefined,"panel migration-input"),out=el("div",undefined,"stack"),file=el("input"),fileLabel=el("label","UI5 XML view file");
+  file.type="file";file.accept=".xml,.json,.txt";fileLabel.append(file);
+  let source="",name="",revision=0,report=null;
+  const nameField=input("New application name","",v=>{name=v;revision++;report=null;out.replaceChildren()});
+  panel.append(el("h2","Source analysis"),el("p","Select a standalone .view.xml file you are authorized to use. Full Neptune export packages are not supported yet. Source is analyzed on your NGEP server; no execution, external fetch or AI provider call."),fileLabel,nameField);
+  file.onchange=async()=>{const generation=++revision;report=null;source="";out.replaceChildren();const selected=file.files?.[0];if(!selected)return;try{if(selected.size>48000)throw Error("Source file exceeds 48,000 bytes");const data=await selected.text();if(generation!==revision)return;source=data;if(!name){name=selected.name.replace(/\.view\.xml$|\.xml$|\.json$|\.txt$/i,"").slice(0,100);nameField.querySelector("input").value=name}}catch(e){flash(e.message)}};
+  const analyze=btn("Analyze source",async()=>{if(analyze.disabled||!source||!name.trim())return flash("Choose a source and application name");analyze.disabled=true;const generation=revision;try{const result=await api("/migration/analyze",{source,name});if(generation!==revision||!panel.isConnected)return;report=result;showReport(result)}finally{analyze.disabled=false}},"primary");
+  panel.append(analyze);root.append(panel,out);
+  function showReport(r){
+    out.replaceChildren();const summary=el("section",undefined,"panel"),issues=r.issues||[],blockers=issues.filter(i=>i.severity==="blocker").length,warning=issues.length-blockers;
+    summary.append(el("h2",blockers?"Conversion blocked":"Native draft candidate"),el("p",r.format+" · "+r.controls.length+" control mappings · "+blockers+" blocker(s) · "+warning+" review item(s)"),el("p","Not parity-certified. The source is never executed."));
+    if(r.candidate){const create=btn("Create reviewed native draft",async()=>{if(create.disabled||report!==r||!confirm("Create a new unpublished native draft? This is an approximation, not certified Neptune parity."))return;create.disabled=true;try{const result=await api("/migration/create",{source,name,source_sha256:r.source_sha256,confirm:true});await openApp(result.id);flash("Migration draft created. Review against the source before publishing.")}finally{create.disabled=false}},"primary");summary.append(create)}
+    out.append(summary);
+    if(issues.length){const card=el("section",undefined,"panel");card.append(el("h2","Compatibility report"));for(const i of issues){const row=el("div",undefined,"migration-issue");row.append(el("span",i.severity==="blocker"?"Blocker":"Review",i.severity==="blocker"?"migration-blocker":"pill"),el("div",i.message),el("small",i.path,"muted"));card.append(row)}out.append(card)}
+    const map=el("section",undefined,"panel");map.append(el("h2","Control mapping"));const wrap=el("div",undefined,"table-wrap"),table=el("table",undefined,"records"),thead=el("thead"),tr=el("tr"),tbody=el("tbody");for(const h of ["Source control","Source ID","Target control","Target ID"])tr.append(el("th",h));thead.append(tr);table.append(thead);for(const c of r.controls){const row=el("tr");for(const val of [c.source_type,c.source_id||"—",c.target_type,c.target_id||"—"])row.append(el("td",val));tbody.append(row)}table.append(tbody);wrap.append(table);map.append(wrap);out.append(map);
+    if(r.candidate){const candidate=el("section",undefined,"panel");candidate.append(el("h2","Proposed native schema"),el("pre",JSON.stringify(r.candidate,null,2)));out.append(candidate)}
+    const exportReport=btn("Download compatibility report",()=>{const {candidate,...metadata}=r;const blob=new Blob([JSON.stringify(metadata,null,2)+"\n"],{type:"application/json"}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="ngep-migration-report.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});summary.append(exportReport)
+  }
 }
 function savePackage(pkg){const blob=new Blob([JSON.stringify(pkg,null,2)+"\n"],{type:"application/json"}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download=(pkg.schema.name.replace(/[^A-Za-z0-9_-]/g,"-").slice(0,80)||"application")+".ngep.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function versionHistory(id){
@@ -321,6 +343,7 @@ function destinations(){
   if(currentUser.role!=="user")result.push(
     {id:"database",label:"Database",group:"Build",icon:"database",run:databaseHome},
     {id:"connections",label:"API Designer",group:"Build",icon:"api",run:connectionsHome},
+    {id:"migration",label:"Migration Studio",group:"Build",icon:"edit",run:migrationHome},
     {id:"automation",label:"Automation",group:"Integrations",icon:"workflow",run:automationHome},
     {id:"sap",label:"SAP Connector",group:"Integrations",icon:"sap",run:sapHome},
     {id:"ai",label:"NGEP AI",group:"Intelligence",icon:"ai",run:aiHome},

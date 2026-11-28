@@ -23,3 +23,5 @@ Make NGEP a professional, independent enterprise development platform. Preserve 
 ## Acceptance and licensing
 
 Public repository: synthetic examples and independently written adapters only. Never upload customer application exports, credentials, proprietary runtime files or SAP business data. Before real migration obtain permission to use a sanitized export and observe original behavior; confirm relevant licenses. No SAP sandbox is required for synthetic analyzer and renderer work. Live SAP and production security acceptance remain separate. Real application migration certification needs original expected behavior even without a SAP sandbox.
+
+Early increment 0.18.1 implements static standalone UI5 XML analysis and limited native conversion. This is independent of the full OpenUI5 renderer; see MIGRATION.md for exact scope and blockers.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.1 — 2026-11-28
+Migration Studio preview: bounded standalone UI5 XML view analysis, control ID inventory, explicit compatibility blockers, report export, and limited reviewed native draft creation. No actual Neptune package compatibility or parity certification.
+
 ## 0.18.0 — 2026-11-28
 Professional workspace shell, responsive sidebar, keyboard destination search, light/dark theme, application metrics, catalog filtering and list/grid layouts. No database or application schema changes. Staged React and migration architecture documented.
 

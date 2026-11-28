@@ -37,7 +37,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.15.0 source: installable PWA static shell, encrypted device-only submission outbox, account-bound idempotent synchronization; fixture CI passed (46158467194).
 - [x] 0.16.0: deterministic portable app packages, isolated empty-table imports, immutable-version history and rollback; CI passed (46158898594).
 - [x] 0.17.0: readiness, redacted diagnostics, SQLite backup verification and safe restore staging; CI passed (46159362133).
-- [x] 0.18.0 source: enterprise workspace shell and shared design tokens, catalog controls, role-aware navigation, keyboard command search and theme; acceptance pending.
+- [x] 0.18.0 source: enterprise workspace shell and shared design tokens, catalog controls, role-aware navigation, keyboard command search and theme.
+- [x] 0.18.1 source: early read-only UI5 XML analyzer and limited native draft conversion, before full OpenUI5/runtime work; acceptance pending.
 - [ ] 0.17 remaining: independent penetration test, production load/soak tests, PostgreSQL disaster recovery rehearsal, dependency inventory/review, external monitoring and actual deployment acceptance.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 

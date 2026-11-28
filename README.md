@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.18.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.18.1 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -28,6 +28,10 @@ The server rejects public source IPv4 addresses before login, and rejects common
 ```sh
 ssh -L 8099:127.0.0.1:8099 user@your-server
 ```
+
+## Migration Studio preview (0.18.1)
+
+Developers can analyze an authorized standalone UI5 XML view (up to 48,000 bytes). The analyzer inventories controls/IDs and reports unsupported controls, model bindings, event handlers, controllers and properties. A limited literal-control subset can be converted into a new native draft after explicit confirmation, with deterministic ID mapping. No source execution, external connections, automatic publication or proprietary runtime. Unsupported/full Neptune export formats remain blocked pending authorized representative samples. Native layout and behavior must be reviewed; no parity certification yet. See [MIGRATION.md](MIGRATION.md).
 
 ## Professional workspace (0.18)
 

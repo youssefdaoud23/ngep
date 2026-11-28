@@ -703,4 +703,28 @@ class StudioTest(unittest.TestCase):
         self.request("/api/login",{"user":"diag-user","password":"diag-test-password"})
         self.request("/api/admin/diagnostics",expected=403)
 
+    def test_migration_review_and_role_boundary(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        src='<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"><Page id="page" title="Fixture"><Input id="field"/><Text text="Synthetic source"/></Page></mvc:View>'
+        payload={"name":"Migrated XML fixture","source":src}
+        before=len(self.request("/api/apps"))
+        report=self.request("/api/migration/analyze",payload,csrf)
+        self.assertIsNotNone(report["candidate"]);self.assertEqual(len(self.request("/api/apps")),before)
+        create={**payload,"confirm":True,"source_sha256":report["source_sha256"]}
+        self.request("/api/migration/create",{**create,"source":src.replace("Synthetic source","Changed")},csrf,400)
+        self.request("/api/migration/create",{**create,"confirm":False},csrf,400)
+        result=self.request("/api/migration/create",create,csrf,201)
+        draft=self.request("/api/apps/"+result["id"])
+        self.assertEqual(draft["published"],0);self.assertEqual(draft["draft"],report["candidate"])
+        blocked={**payload,"source":src.replace('<Input id="field"/>','<Input id="field" value="{model>/value}"/>')}
+        r=self.request("/api/migration/analyze",blocked,csrf);self.assertIsNone(r["candidate"])
+        self.request("/api/migration/create",{**blocked,"confirm":True,"source_sha256":r["source_sha256"]},csrf,400)
+        self.assertEqual(len(self.request("/api/apps")),before+1)
+        self.request("/api/admin/users",{"username":"migration-runtime","password":"migration-test-password","role":"user"},csrf,201)
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        ucsrf=self.request("/api/login",{"user":"migration-runtime","password":"migration-test-password"})["csrf"]
+        self.request("/api/migration/analyze",payload,ucsrf,403)
+        self.request("/api/migration/create",create,ucsrf,403)
+
 if __name__=="__main__": unittest.main()

@@ -21,6 +21,7 @@ import sap_transactions
 import offline_sync
 import app_package
 import diagnostics
+import migration_analyzer
 DEMO_SERVICE=None
 
 DB = os.getenv("NGEP_DB", "studio.db")
@@ -1022,6 +1023,19 @@ class Handler(BaseHTTPRequestHandler):
                 check_bindings(c,schema)
                 c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",(ident,schema["name"],json.dumps(schema)))
             return self.respond(201,{"id":ident})
+        if method=="POST" and path in ("/api/migration/analyze","/api/migration/create"):
+            body=self.body()
+            report=migration_analyzer.analyze(body.get("source"),body.get("name"),validate_schema)
+            if path.endswith("/analyze"):return self.respond(200,report)
+            if body.get("confirm") is not True or body.get("source_sha256")!=report["source_sha256"]:raise ValueError("Analyze the source and explicitly confirm creation")
+            if report["candidate"] is None:raise ValueError("Migration has unresolved blockers; no application created")
+            schema=report["candidate"];ident=secrets.token_hex(12)
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                check_bindings(c,schema)
+                c.execute("INSERT INTO apps(id,name,draft) VALUES(?,?,?)",(ident,schema["name"],json.dumps(schema)))
+                c.commit()
+            return self.respond(201,{"id":ident,"source_sha256":report["source_sha256"],"certified":False})
         if method=="POST" and path=="/api/packages/import":
             body=self.body()
             with db() as c:
