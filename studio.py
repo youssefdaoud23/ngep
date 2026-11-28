@@ -183,6 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             if method=="POST" and action is None:
                 schema=validate_schema(self.body())
                 c.execute("UPDATE apps SET name=?,draft=? WHERE id=?",(schema["name"],json.dumps(schema),ident))
+                c.commit()
                 return self.respond(200,{"ok":True})
             if method=="POST" and action=="publish":
                 c.execute("BEGIN IMMEDIATE")

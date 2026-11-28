@@ -1,0 +1,24 @@
+name: Prototype smoke test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: API lifecycle tests
+        run: python3 -m unittest discover -s tests -v
+      - name: JavaScript syntax
+        run: node --check web/studio.js
+      - name: Docker build and health
+        env:
+          DXP_ADMIN_PASSWORD: temporary-ci-password-only
+        run: |
+          docker compose up -d --build --wait
+          curl --fail http://127.0.0.1:8088/health
+          docker compose down -v
