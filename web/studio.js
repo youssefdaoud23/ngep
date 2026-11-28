@@ -336,7 +336,7 @@ function readPreference(key){try{return localStorage.getItem(key)}catch(e){retur
 function writePreference(key,value){try{localStorage.setItem(key,value)}catch(e){}}
 const navToggle=document.querySelector("#nav-toggle"),nav=document.querySelector("#workspace-nav"),navItems=document.querySelector("#nav-items"),themeToggle=document.querySelector("#theme-toggle"),searchToggle=document.querySelector("#quick-search"),command=document.querySelector("#command-palette"),commandInput=document.querySelector("#command-input"),commandResults=document.querySelector("#command-results");
 let collapsed=readPreference("ngep.sidebar")==="collapsed",mobileOpen=false,shellRole=null,shellNavigating=false;
-function destinations(){
+function shellDestinations(){
   if(!currentUser)return [];
   const result=[{id:"launchpad",label:"Launchpad",group:"Workspace",icon:"launch",run:launchpad}];
   if(currentUser.role!=="user")result.unshift({id:"applications",label:"Applications",group:"Workspace",icon:"apps",run:home});
@@ -356,7 +356,6 @@ function destinations(){
 async function navigateTo(item){
   if(busy||shellNavigating||!discard())return;
   command.open&&command.close();mobileOpen=false;updateSidebar();
-  if(document.body.dataset.screen===item.id)return;
   shellNavigating=true;root.inert=true;logout.disabled=true;
   try{await item.run();dirty=false}catch(e){if(e.status===401)login();flash(e.message)}finally{shellNavigating=false;root.inert=false;logout.disabled=false}
 }
@@ -373,13 +372,13 @@ function updateShell(){
   if(signedIn){chip.replaceChildren(el("span",currentUser.user.slice(0,1).toUpperCase(),"account-avatar"),el("span",currentUser.user,"account-name"))}
   else{chip.replaceChildren();mobileOpen=false;if(command.open)command.close()}
   const roleKey=signedIn?currentUser.role+":"+currentUser.bootstrap:null;
-  if(roleKey!==shellRole){shellRole=roleKey;navItems.replaceChildren();let group=null;for(const item of destinations()){
+  if(roleKey!==shellRole){shellRole=roleKey;navItems.replaceChildren();let group=null;for(const item of shellDestinations()){
     if(group!==item.group){group=item.group;navItems.append(el("div",group,"nav-group"))}
     const link=el("a",undefined,"nav-link");link.href="#";link.dataset.destination=item.id;link.title=item.label;link.setAttribute("aria-label",item.label);link.append(shellIcon(item.icon),el("span",item.label));link.onclick=e=>{e.preventDefault();navigateTo(item)};navItems.append(link)
   }}
   const active=screen==="designer"?"applications":screen==="runtime"?"launchpad":screen;
   for(const link of navItems.querySelectorAll("a")){const yes=link.dataset.destination===active;link.classList.toggle("is-active",yes);if(yes)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current")}
-  document.querySelector("#breadcrumb").textContent=screen==="designer"?"Applications / Designer":screen==="runtime"?"Launchpad / Application":destinations().find(d=>d.id===active)?.label||"Workspace";
+  document.querySelector("#breadcrumb").textContent=screen==="designer"?"Applications / Designer":screen==="runtime"?"Launchpad / Application":shellDestinations().find(d=>d.id===active)?.label||"Workspace";
   updateSidebar()
 }
 function setTheme(mode){document.documentElement.dataset.theme=mode;themeToggle.textContent=mode==="dark"?"Light mode":"Dark mode";themeToggle.setAttribute("aria-label",mode==="dark"?"Switch to light theme":"Switch to dark theme");writePreference("ngep.theme",mode)}
@@ -388,7 +387,7 @@ setTheme(readPreference("ngep.theme")==="dark"?"dark":"light");
 navToggle.onclick=()=>{if(matchMedia("(max-width: 900px)").matches)mobileOpen=!mobileOpen;else{collapsed=!collapsed;writePreference("ngep.sidebar",collapsed?"collapsed":"expanded")}updateSidebar()};
 matchMedia("(max-width: 900px)").addEventListener("change",()=>{mobileOpen=false;updateSidebar()});
 function drawCommands(){
-  const q=commandInput.value.trim().toLowerCase();commandResults.replaceChildren();for(const d of destinations().filter(x=>(x.label+" "+x.group).toLowerCase().includes(q))){const b=btn(d.label,()=>navigateTo(d),"command-item");b.prepend(shellIcon(d.icon));b.append(el("small",d.group));commandResults.append(b)}
+  const q=commandInput.value.trim().toLowerCase();commandResults.replaceChildren();for(const d of shellDestinations().filter(x=>(x.label+" "+x.group).toLowerCase().includes(q))){const b=btn(d.label,()=>navigateTo(d),"command-item");b.prepend(shellIcon(d.icon));b.append(el("small",d.group));commandResults.append(b)}
   if(!commandResults.children.length)commandResults.append(el("p","No matching destinations."))
 }
 function openCommands(){if(!currentUser||busy||shellNavigating)return;commandInput.value="";drawCommands();if(!command.open)command.showModal();commandInput.focus()}
