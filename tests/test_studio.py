@@ -175,6 +175,7 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(rows[0]["id"],s["record_id"])
         self.assertEqual(rows[0]["values"],{"material":"C","qty":4,"active":False})
         self.assertEqual(len(self.request(ap+"/submissions")),1)
+        self.assertEqual(self.request(ap+"/submissions")[0]["record_id"],s["record_id"])
         schema["data_binding"]["mapping"]["q"]="material"
         self.request(ap,schema,csrf,400)
 

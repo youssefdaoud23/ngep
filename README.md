@@ -43,7 +43,7 @@ Existing 0.1 drafts automatically open as a single page in the editor; the conve
 2. Open a table to add, edit, or archive records. Edits use revision checks to prevent silent overwrites. Archived records stay in SQLite; recovery UI is not yet provided.
 3. In an application designer, choose Save submissions to table in Properties. Select each input component and map it to a compatible column. Map all required columns before publishing.
 4. Add a Data table component, select a table in its Properties, and preview or run the app to display the latest records.
-5. Publish and submit: the typed record and existing submission history are committed together. An invalid record rolls back both. n8n delivery remains best-effort after commit.
+5. Publish and submit: the typed record and existing submission history are committed together. An invalid record rolls back both. The submission history retains a link to its structured record. n8n delivery remains best-effort after commit.
 
 Tables are shared among this single administrator's apps. Table definitions are immutable for now (create a new table instead of altering a schema); records have stable IDs. Limit: 100 tables, 30 columns per table, 64 KiB per record, 50 records per list page. The runtime grid is read-only and shows the newest 50; edits and archive are in Database. This is a logical table catalog backed by SQLite JSON records, not an arbitrary SQL designer or external database connector. Existing applications and submissions are preserved through additive startup migrations. Keep a backup before upgrading.
 

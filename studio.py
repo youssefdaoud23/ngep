@@ -71,6 +71,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS data_tables(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, columns_json TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS data_records(id TEXT PRIMARY KEY, table_id TEXT NOT NULL REFERENCES data_tables(id), values_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, archived INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS records_table_idx ON data_records(table_id,archived,created,id);
+        CREATE TABLE IF NOT EXISTS submission_records(submission_id TEXT PRIMARY KEY REFERENCES submissions(id), record_id TEXT NOT NULL UNIQUE REFERENCES data_records(id));
         """)
 
 def validate_schema(value):
@@ -455,8 +456,8 @@ class Handler(BaseHTTPRequestHandler):
                 c.commit()
                 return self.respond(200,{"version":version})
             if method=="GET" and action=="submissions":
-                rows=c.execute("SELECT * FROM submissions WHERE app_id=? ORDER BY rowid DESC LIMIT 100",(ident,))
-                return self.respond(200,[{"id":r["id"],"version":r["version"],"created":r["created"],"delivery":r["delivery"],"values":json.loads(r["values_json"])} for r in rows])
+                rows=c.execute("SELECT s.*, sr.record_id FROM submissions s LEFT JOIN submission_records sr ON s.id=sr.submission_id WHERE s.app_id=? ORDER BY s.rowid DESC LIMIT 100",(ident,))
+                return self.respond(200,[{"id":r["id"],"version":r["version"],"created":r["created"],"delivery":r["delivery"],"record_id":r["record_id"],"values":json.loads(r["values_json"])} for r in rows])
             if not app["published"]: return self.respond(409,{"error":"Publish application first"})
             version=app["published"]
             schema=json.loads(c.execute("SELECT schema FROM versions WHERE app_id=? AND version=?",(ident,version)).fetchone()["schema"])
@@ -476,6 +477,7 @@ class Handler(BaseHTTPRequestHandler):
                 submission=secrets.token_hex(16)
                 state="pending" if schema["workflow"] else "disabled"
                 c.execute("INSERT INTO submissions(id,app_id,version,values_json,delivery) VALUES(?,?,?,?,?)",(submission,ident,version,json.dumps(values),state))
+                if record_id: c.execute("INSERT INTO submission_records VALUES(?,?)",(submission,record_id))
                 c.commit()
             else: return self.respond(404,{"error":"Not found"})
         if state=="pending":
