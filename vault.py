@@ -187,9 +187,10 @@ if __name__=="__main__":
     db=os.getenv("NGEP_DB","studio.db");dsn,schema=database.pg_settings()
     if not dsn and not Path(db).is_file():raise SystemExit("Database missing; refusing to create it")
     with database.maintenance_guard(db,dsn,schema):
+        if not dsn:database.require_sqlite(db)
         c=database.connect(db,dsn,schema)
         try:
-            if dsn:c.ensure_ready()
+            database.prepare_backend(c,db)
             v=Vault(c,os.getenv("NGEP_VAULT_KEY_FILE",db+".vault-key"));c.commit()
             v.rotate(c)
             print("Vault master key rotated. Back up the matching database and key again.")

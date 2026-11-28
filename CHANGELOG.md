@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.1 — 2026-11-28
+Persistent backend identity marker protects against accidental SQLite fallback. Explicit rollback verifies every table and retires the identical PostgreSQL destination before unlocking SQLite; divergence blocks rollback. Canonical migration ordering uses binary-compatible collation.
+
 ## 0.13.0 — 2026-11-28
 Opt-in PostgreSQL backend, explicit offline migration with complete row checksums, encrypted vault verification, dedicated schema and separate Compose override. SQLite remains the default. PostgreSQL CI fixture; real installation migration remains operator-controlled.
 

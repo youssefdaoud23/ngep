@@ -22,6 +22,15 @@ docker compose -f compose.yaml -f compose.postgres.yaml up -d --build --wait
 docker compose -f compose.yaml -f compose.postgres.yaml ps
 ~~~
 
-Verify sign-in, app drafts/published versions, record counts, integrations, audit and automation queue before real use. Keep the same Compose file selection for subsequent updates (add the TLS override if enabled). PostgreSQL and vault backups must match. Never delete the existing SQLite or vault volumes. For immediate rollback before any new PostgreSQL writes, stop studio using the PostgreSQL override and start the SQLite configuration again. Once PostgreSQL receives new data, the old SQLite snapshot is stale: do not switch back without a planned reverse migration or explicit acceptance of data loss. Reverse migration is not yet implemented.
+Verify sign-in, app drafts/published versions, record counts, integrations, audit and automation queue before real use. Keep the same Compose file selection for subsequent updates (add the TLS override if enabled). PostgreSQL and vault backups must match. Never delete the existing SQLite or vault volumes. The migration writes a private backend marker in the existing data volume before copying. It prevents accidental startup on stale SQLite, and binds the PostgreSQL schema to its unique identity. The marker is separate from the unchanged SQLite database. If migration is interrupted, preserve the marker. If PostgreSQL committed successfully, starting with its override promotes the matching pending marker. Otherwise use verified rollback; never delete the marker manually.
+
+For rollback, stop studio and run:
+
+~~~sh
+docker compose -f compose.yaml -f compose.postgres.yaml stop studio
+docker compose -f compose.yaml -f compose.postgres.yaml run --rm --no-deps --entrypoint python studio /app/migrate_database.py rollback --confirm
+~~~
+
+The command checks both backends table-by-table and refuses if any rows, schema or vault key differ. On parity it retires the PostgreSQL destination (without deleting data), unlocks SQLite, and reports rolled_back. A failed initial migration with no destination can report aborted. Only then start SQLite using the base Compose configuration. If PostgreSQL has new writes, including audit records, rollback is deliberately blocked; plan a reverse migration or restore matching backups instead. A retired destination cannot be reused automatically. Reverse migration is not yet implemented.
 
 For an external PostgreSQL database, provision a dedicated database/role with schema creation rights, set NGEP_DATABASE_URL (prefer sslmode=verify-full for remote connections) and NGEP_PG_SCHEMA in .env, and use the same offline command. No automatic migration, fallback or database recreation. Protect DSN credentials. Only PostgreSQL 16 is covered by the CI fixture. Existing logical tables still use validated JSON records, not arbitrary SQL or physical relational schema creation. Rich relations and schema evolution are subsequent work.

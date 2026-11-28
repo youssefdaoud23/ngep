@@ -42,6 +42,8 @@ class MigrationTest(unittest.TestCase):
                 self.assertEqual({r["table"] for r in report},set(migrate_database.TABLES))
                 self.assertTrue(all(r["rows"]==1 for r in report))
                 pg.ensure_ready()
+                self.assertEqual(database.read_marker(src)["phase"],"active")
+                with self.assertRaises(RuntimeError):database.require_sqlite(src)
                 self.assertEqual(pg.execute("SELECT draft_revision FROM apps WHERE id=?",("a",)).fetchone()[0],7)
                 self.assertEqual(pg.execute("SELECT 1 FROM data_tables WHERE name=?",("inventory",)).fetchone()[0],1)
                 self.assertEqual(pg.execute("SELECT submission_order FROM submissions").fetchone()[0],1)
@@ -52,6 +54,27 @@ class MigrationTest(unittest.TestCase):
                 with self.assertRaises(ValueError):migrate_database.migrate(src,pg,key)
                 pg.rollback()
                 self.assertEqual(pg.execute("SELECT count(*) FROM apps").fetchone()[0],1)
+                with database.maintenance_guard(src,dsn,schema):
+                    with self.assertRaises(ValueError):migrate_database.rollback_verified(src,pg,key)
+                    pg.rollback()
+                self.assertEqual(database.read_marker(src)["phase"],"active")
                 self.assertEqual(hashlib.sha256(src.read_bytes()).digest(),before)
                 self.assertEqual(key.read_bytes(),key_before)
+            finally:pg.close()
+
+    def test_verified_rollback_before_divergence(self):
+        dsn=os.environ["NGEP_TEST_DATABASE_URL"];schema="ngep_rollback_"+os.urandom(6).hex()
+        with tempfile.TemporaryDirectory() as tmp:
+            src=Path(tmp)/"studio.db";key=Path(tmp)/"key"
+            c=database.connect(src)
+            try:studio.initialize_schema(c,recover=False);vault.Vault(c,key);c.commit()
+            finally:c.close()
+            pg=database.Postgres(dsn,schema)
+            try:
+                with database.maintenance_guard(src,dsn,schema):
+                    migrate_database.migrate(src,pg,key)
+                    self.assertEqual(migrate_database.rollback_verified(src,pg,key)["status"],"rolled_back")
+                self.assertIsNone(database.read_marker(src))
+                database.require_sqlite(src)
+                with self.assertRaises(RuntimeError):pg.ensure_ready()
             finally:pg.close()

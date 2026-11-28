@@ -28,7 +28,8 @@ Goal: an independent, self-hosted, AI-flexible enterprise application platform. 
 - [x] 0.9.0–0.10.1: designer, analytics, business rules and query/action bindings passed full CI (46149924555 latest).
 - [x] 0.11.0 source: published launchpad metadata, search/category/favorites, scoped deep links.
 - [x] 0.12.0: scoped expiring agent credentials, stdio MCP bridge, human-reviewed draft proposals; full CI 46150831785 passed.
-- [x] 0.13.0 source: opt-in PostgreSQL backend and verified offline migration; CI pending.
+- [x] 0.13.0: opt-in PostgreSQL backend and verified offline migration; both SQLite and PostgreSQL jobs passed (46151417043).
+- [x] 0.13.1 source: backend identity guard, frozen SQLite and verified non-divergent rollback; CI pending.
 - [ ] Live deployment and real AI/SAP/n8n integration acceptance: not independently verified.
 
 ## Planned releases in order

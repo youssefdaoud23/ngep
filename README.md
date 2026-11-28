@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.13.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.13.1 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -58,7 +58,7 @@ Tools: list_apps, read_draft, propose_draft. Propose mode still cannot write dir
 
 ## Optional PostgreSQL backend (0.13)
 
-SQLite remains the default. PostgreSQL 16 is opt-in via a separate Compose override and an explicit offline copy/verification command. Existing IDs, versions, records, jobs, users, audit, favorites, agent proposals and encrypted vault data are preserved. No automatic database migration or fallback. See [DATABASE.md](DATABASE.md) for backups, migration and rollback instructions. Do not switch back after new PostgreSQL writes without a recovery plan.
+SQLite remains the default. PostgreSQL 16 is opt-in via a separate Compose override and an explicit offline copy/verification command. Existing IDs, versions, records, jobs, users, audit, favorites, agent proposals and encrypted vault data are preserved. No automatic database migration or fallback. See [DATABASE.md](DATABASE.md) for backups, migration and rollback instructions. A persistent backend marker prevents accidental fallback; verified rollback requires identical data and retires the destination. Do not switch back after new PostgreSQL writes without a recovery plan.
 
 ## First application
 

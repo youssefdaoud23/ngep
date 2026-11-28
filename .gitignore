@@ -15,3 +15,6 @@ node_modules/
 /tls/
 
 .mcp-venv/
+
+*.backend.json
+*.backend.json.*.tmp

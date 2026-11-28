@@ -1,5 +1,6 @@
 """Single-instance database adapter: SQLite by default, optional PostgreSQL."""
-import os,re,sqlite3
+import json,os,re,secrets,sqlite3,stat
+from pathlib import Path
 from contextlib import contextmanager
 SCHEMA_RE=re.compile(r"[a-z][a-z0-9_]{0,47}")
 INSTANCE_LOCK=734018701
@@ -110,6 +111,11 @@ class Postgres:
             row=self.execute("SELECT format_version FROM ngep_backend_meta WHERE id=1").fetchone()
         except Exception:raise RuntimeError("PostgreSQL backend not initialized; use the offline migration command") from None
         if not row or row[0]!=1:raise RuntimeError("Unsupported PostgreSQL backend format")
+    def identity(self):
+        cols={r[0] for r in self.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=? AND table_name='ngep_backend_meta'",(self.schema,))}
+        if "instance_id" not in cols:return None
+        row=self.execute("SELECT instance_id,format_version FROM ngep_backend_meta WHERE id=1").fetchone()
+        return dict(row) if row else None
     def add_name_indexes(self):
         for table in ("data_tables","api_operations"):
             self.execute('CREATE UNIQUE INDEX IF NOT EXISTS '+table+'_name_fold_idx ON '+table+' (lower(name COLLATE "C"))')
@@ -131,3 +137,54 @@ def maintenance_guard(path,dsn,schema):
     finally:
         if guard:guard.close()
         os.close(fd)
+
+
+def marker_path(path):return Path(str(path)+".backend.json")
+def read_marker(path):
+    p=marker_path(path)
+    try:fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW)
+    except FileNotFoundError:return None
+    with os.fdopen(fd,"rb") as handle:
+        info=os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_mode&0o077:raise RuntimeError("Backend marker must be a private regular file")
+        data=handle.read(4097)
+    try:m=json.loads(data)
+    except (ValueError,UnicodeError):raise RuntimeError("Invalid backend marker; preserve the data volume") from None
+    if len(data)>4096 or not isinstance(m,dict) or m.get("phase") not in ("pending","active") or not isinstance(m.get("schema"),str) or not SCHEMA_RE.fullmatch(m["schema"]) or not isinstance(m.get("instance_id"),str) or not re.fullmatch(r"[a-f0-9]{32}",m["instance_id"]):raise RuntimeError("Invalid backend marker; preserve the data volume")
+    return m
+
+def write_marker(path,schema,ident,phase):
+    import vault
+    target=marker_path(path)
+    temporary=target.with_name(target.name+"."+secrets.token_hex(8)+".tmp")
+    try:
+        vault.write_key(temporary,json.dumps({"schema":schema,"instance_id":ident,"phase":phase},separators=(",",":")).encode())
+        os.replace(temporary,target);vault.sync_dir(target.parent)
+    finally:
+        if temporary.exists():temporary.unlink()
+
+def clear_marker(path):
+    import vault
+    target=marker_path(path);target.unlink();vault.sync_dir(target.parent)
+
+def require_sqlite(path):
+    if read_marker(path):raise RuntimeError("SQLite is frozen by a PostgreSQL migration. Use the PostgreSQL configuration or verified rollback; see DATABASE.md.")
+
+def prepare_backend(c,path):
+    if getattr(c,"dialect",None)!="postgres":
+        require_sqlite(path);return
+    c.ensure_ready()
+    marker=read_marker(path)
+    identity=c.identity()
+    if identity is None:
+        if marker:raise RuntimeError("PostgreSQL backend identity missing; manual recovery required")
+        # Upgrade a previously initialized 0.13.0 PostgreSQL backend without altering app data.
+        ident=secrets.token_hex(16)
+        c.execute("ALTER TABLE ngep_backend_meta ADD COLUMN instance_id TEXT")
+        c.execute("UPDATE ngep_backend_meta SET instance_id=? WHERE id=1",(ident,))
+        c.commit()
+        identity=c.identity()
+    ident=identity["instance_id"]
+    if not isinstance(ident,str) or not re.fullmatch(r"[a-f0-9]{32}",ident):raise RuntimeError("Invalid PostgreSQL backend identity")
+    if marker and (marker["schema"]!=c.schema or marker["instance_id"]!=ident):raise RuntimeError("PostgreSQL backend does not match this data volume")
+    if not marker or marker["phase"]!="active":write_marker(path,c.schema,ident,"active")

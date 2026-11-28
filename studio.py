@@ -107,7 +107,7 @@ def initialize_schema(c,recover=True):
 def initialize():
     global VAULT
     with db() as c:
-        if PG_DSN:c.ensure_ready()
+        database.prepare_backend(c,DB)
         initialize_schema(c)
         VAULT=vault.Vault(c,VAULT_KEY_FILE)
 
@@ -1036,6 +1036,7 @@ if __name__=="__main__":
     if HOOK and (urlsplit(HOOK).scheme not in ("http","https") or not urlsplit(HOOK).hostname): raise SystemExit("Invalid N8N_WEBHOOK_URL")
     context=tls_context()
     with database.maintenance_guard(DB,PG_DSN,PG_SCHEMA) as guard:
+        if not PG_DSN:database.require_sqlite(DB)
         initialize()
         if guard:
             def lock_watch():
