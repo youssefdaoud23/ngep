@@ -68,7 +68,7 @@ def safe_address(value):
     # multicast, unspecified, carrier-grade NAT or other reserved ranges.
     return not (a.is_multicast or a.is_unspecified or a.is_link_local or a.is_reserved) and (a.is_global or a.is_loopback or any(a in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")))
 
-def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False,max_response=MAX_RESPONSE,form=False,query=None):
+def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,xml=False,max_response=MAX_RESPONSE,form=False,query=None,response_observer=None):
     op=validate_operation(op,origins,tokens)
     method=op["method"]
     request_path=query_path(op,query)
@@ -103,6 +103,7 @@ def execute(op,body,origins,tokens,timeout=8,deadline=15,internal_headers=None,x
         if xml: headers["Accept"]="application/xml,text/xml"
         connection.request(method,request_path,body=payload,headers=headers)
         response=connection.getresponse()
+        if response_observer is not None:response_observer(response)
         # Never follow redirects or expose upstream headers.
         chunks=[]; size=0
         while True:

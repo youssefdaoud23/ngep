@@ -16,6 +16,9 @@ import business_rules
 import agent_access
 import database
 import data_query
+import sap_demo
+import sap_transactions
+DEMO_SERVICE=None
 
 DB = os.getenv("NGEP_DB", "studio.db")
 PG_DSN,PG_SCHEMA=database.pg_settings()
@@ -98,6 +101,7 @@ def initialize_schema(c,recover=True):
     """)
     if "draft_revision" not in {r["name"] for r in c.execute("PRAGMA table_info(apps)")}:c.execute("ALTER TABLE apps ADD COLUMN draft_revision INTEGER NOT NULL DEFAULT 1")
     data_query.initialize(c)
+    sap_transactions.initialize(c,recover=recover)
     automation.initialize(c,recover=recover)
     identity.initialize(c)
     c.execute("CREATE TABLE IF NOT EXISTS app_favorites(actor_id TEXT NOT NULL, app_id TEXT NOT NULL REFERENCES apps(id), PRIMARY KEY(actor_id,app_id))")
@@ -773,11 +777,33 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK: SESSIONS.pop(sid,None)
             return self.respond(200,{"ok":True},cookie=self.cookie("",0))
         if method=="GET" and path=="/api/sap/services":
-            return self.respond(200,sap_connector.public_catalog(SAP_SERVICES))
+            catalog=sap_connector.public_catalog(SAP_SERVICES)
+            if DEMO_SERVICE is not None and self.actor["role"]=="admin":catalog.append({"id":sap_demo.ALIAS,"label":DEMO_SERVICE["label"],"version":"v4","demo":True})
+            return self.respond(200,catalog)
+        if path=="/api/admin/sap-demo/history" and method=="GET":
+            with db() as c:return self.respond(200,sap_transactions.history(c))
+        tx_match=re.fullmatch(r"/api/admin/sap-demo/(preview|write)",path)
+        if method=="POST" and tx_match:
+            if DEMO_SERVICE is None:return self.respond(404,{"error":"Synthetic SAP simulator is disabled"})
+            body=self.body()
+            if tx_match.group(1)=="preview":return self.respond(200,sap_transactions.preview(DEMO_SERVICE,body.get("entity"),body.get("key")))
+            clean=sap_transactions.canonical(body);actor=self.actor["id"]
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                old=sap_transactions.reserve(c,actor,sap_demo.ALIAS,clean);c.commit()
+            if old:return self.respond(200,old)
+            status,http_status=sap_transactions.execute(DEMO_SERVICE,clean)
+            with db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                result=sap_transactions.complete(c,clean["request_id"],status,http_status);c.commit()
+            return self.respond(200,result)
         sap_match=re.fullmatch(r"/api/sap/services/([a-zA-Z0-9_-]{1,64})/(metadata|read)",path)
         if sap_match:
             alias,action=sap_match.groups()
-            with db() as c:service=sap_service(c,alias)
+            if alias==sap_demo.ALIAS:
+                service=DEMO_SERVICE if self.actor["role"]=="admin" else None
+            else:
+                with db() as c:service=sap_service(c,alias)
             if not service:return self.respond(404,{"error":"SAP service not configured"})
             if method=="GET" and action=="metadata":return self.respond(200,sap_connector.metadata(service))
             if method=="POST" and action=="read":
@@ -1077,6 +1103,9 @@ if __name__=="__main__":
     with database.maintenance_guard(DB,PG_DSN,PG_SCHEMA) as guard:
         if not PG_DSN:database.require_sqlite(DB)
         initialize()
+        if sap_demo.ALIAS in SAP_SERVICES:raise SystemExit("Reserved SAP simulator service alias")
+        if os.getenv("NGEP_SAP_DEMO","false").lower()=="true":
+            demo_server,DEMO_SERVICE=sap_demo.start()
         if guard:
             def lock_watch():
                 while True:

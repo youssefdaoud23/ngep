@@ -40,6 +40,7 @@ class StudioTest(unittest.TestCase):
             s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
         cls.base=f"http://127.0.0.1:{port}"
         env=dict(os.environ,NGEP_DB=str(Path(cls.tmp.name)/"test.db"),NGEP_VAULT_KEY_FILE=str(Path(cls.tmp.name)/"key"),NGEP_ADMIN_USER="admin",NGEP_ADMIN_PASSWORD="test-password-only",PORT=str(port),NGEP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",NGEP_ALLOWED_NETWORKS="192.168.1.0/24",NGEP_OIDC_JSON="",NGEP_SAP_SERVICES_JSON="",NGEP_AI_PROVIDERS_JSON="",NGEP_AI_OLLAMA_ORIGIN=cls.mock_origin,NGEP_AI_OLLAMA_MODEL="fixture-model",NGEP_AI_CLOUD_ORIGIN="",NGEP_AI_CLOUD_MODEL="",NGEP_AI_CLOUD_TOKEN="",NGEP_API_ALLOWED_ORIGINS=cls.mock_origin+",https://example.com",NGEP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
+        env["NGEP_SAP_DEMO"]="true"
         env["NGEP_DATABASE_URL"]=os.getenv("NGEP_TEST_DATABASE_URL","")
         env["NGEP_PG_SCHEMA"]="ngep_ci_"+os.urandom(6).hex()
         if env["NGEP_DATABASE_URL"]:
@@ -598,5 +599,31 @@ class StudioTest(unittest.TestCase):
         self.publish(ap,csrf)
         data=self.request(ap+"/widget",{"version":2,"node_id":"g"},csrf)
         self.assertEqual(data["result"]["records"][0]["values"]["private"],"Never expose without republishing")
+
+    def test_sap_demo_transactions(self):
+        import secrets
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        p="/api/admin/sap-demo"
+        self.assertTrue(any(x.get("demo") for x in self.request("/api/sap/services")))
+        def body(operation,values,**extra):return {"request_id":secrets.token_hex(16),"entity":"Materials","operation":operation,"values":values,"confirm":True,**extra}
+        create=body("create",{"ID":"LAB1","Name":"Created","Quantity":8})
+        self.request(p+"/write",{**create,"confirm":False},csrf,400)
+        self.assertEqual(self.request(p+"/write",create,csrf)["status"],"succeeded")
+        self.assertEqual(self.request(p+"/write",create,csrf)["status"],"succeeded")
+        self.request(p+"/write",{**create,"values":{**create["values"],"Quantity":9}},csrf,400)
+        preview=self.request(p+"/preview",{"entity":"Materials","key":"LAB1"},csrf)
+        update=body("update",{"Name":"Updated","Quantity":9},key="LAB1",etag=preview["etag"])
+        self.assertEqual(self.request(p+"/write",update,csrf)["status"],"succeeded")
+        stale={**update,"request_id":secrets.token_hex(16)}
+        self.assertEqual(self.request(p+"/write",stale,csrf)["status"],"conflict")
+        self.assertEqual(self.request(p+"/preview",{"entity":"Materials","key":"LAB1"},csrf)["record"]["Quantity"],9)
+        self.assertEqual(sum(r["id"]==create["request_id"] for r in self.request(p+"/history")),1)
+        self.request("/api/sap/services/ngep-demo/write",create,csrf,404)
+        self.request("/api/admin/users",{"username":"sap-lab-developer","password":"test-developer-password","role":"developer"},csrf,201)
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        dcsrf=self.request("/api/login",{"user":"sap-lab-developer","password":"test-developer-password"})["csrf"]
+        self.request(p+"/write",create,dcsrf,403)
+        self.assertFalse(any(x.get("demo") for x in self.request("/api/sap/services")))
 
 if __name__=="__main__": unittest.main()

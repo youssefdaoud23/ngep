@@ -25,6 +25,7 @@ class MigrationTest(unittest.TestCase):
                 c.execute("INSERT INTO submission_records VALUES(?,?)",("s","r"))
                 c.execute("INSERT INTO automation_jobs(id,submission_id,target,destination_hash,status,next_at) VALUES(?,?,?,?,?,?)",("j","s","default","hash","delivered",123.456789))
                 c.execute("INSERT INTO automation_attempts(job_id,number,outcome) VALUES(?,?,?)",("j",1,"delivered"))
+                c.execute("INSERT INTO sap_write_receipts(id,actor,service,entity,operation,request_hash,status) VALUES(?,?,?,?,?,?,?)",("receipt","root","ngep-demo","Materials","create","fixture","succeeded"))
                 c.execute("INSERT INTO users(id,username,password_hash,role) VALUES(?,?,?,?)",("u","member","fixture","user"))
                 c.execute("INSERT INTO app_grants VALUES(?,?)",("u","a"))
                 c.execute("INSERT INTO audit_events(actor,role,action,status,peer) VALUES(?,?,?,?,?)",("member","user","GET /api/apps",200,"127.0.0.1"))
