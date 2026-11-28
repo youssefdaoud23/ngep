@@ -25,3 +25,9 @@ backups/
 *.instance-lock
 
 /web/generated/
+
+# Local credentials, test environments and audit logs
+.env.*
+!.env.example
+.venv/
+*.log

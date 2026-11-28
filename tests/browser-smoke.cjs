@@ -320,7 +320,7 @@ const assert=require('node:assert/strict');
     await page.getByRole('cell',{name:'network: 1',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Create reviewed native draft',exact:true}).count(),0);
     assert.equal(await page.getByText('private-fixture',{exact:false}).count(),0);
-    await page.getByLabel('UI5 XML view file',{exact:true}).setInputFiles({name:'fixture.view.xml',mimeType:'application/xml',buffer:Buffer.from('<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"><Page id="p" title="Migrated"><Label text="Material" labelFor="material"/><Input id="material"/><Text id="note" text="Synthetic migration"/></Page></mvc:View>')});
+    await page.getByLabel('UI5 XML view file',{exact:true}).setInputFiles({name:'fixture.view.xml',mimeType:'application/xml',buffer:Buffer.from('<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"><Page id="p" title="Migrated"><Label text="Material" labelFor="__proto__"/><Input id="__proto__"/><Text id="note" text="Synthetic migration"/></Page></mvc:View>')});
     await page.getByLabel('New application name',{exact:true}).fill('Migrated UI5 fixture');
     await page.getByRole('button',{name:'Analyze source',exact:true}).click();
     await page.getByRole('heading',{name:'Native draft candidate',exact:true}).waitFor();
@@ -336,6 +336,18 @@ const assert=require('node:assert/strict');
     page.once('dialog',d=>d.accept());
     await page.getByRole('button',{name:'Create reviewed native draft',exact:true}).click();
     await page.getByRole('heading',{name:'Migrated UI5 fixture',exact:true}).waitFor();
+    await page.getByLabel('Save submissions to table',{exact:true}).selectOption({label:'Materials'});
+    await page.getByRole('button',{name:'Canvas component: Material',exact:true}).click();
+    await page.getByLabel('Map to column',{exact:true}).selectOption({label:'Material (text)'});
+    await page.getByRole('button',{name:'Save draft',exact:true}).click();
+    await page.getByText('Draft saved',{exact:true}).waitFor();
+    const savedMigration=await page.evaluate(async()=>{
+      const list=await fetch('/api/apps').then(r=>r.json());
+      return fetch('/api/apps/'+list.find(a=>a.name==='Migrated UI5 fixture').id).then(r=>r.json());
+    });
+    assert.equal(Object.hasOwn(savedMigration.draft.data_binding.mapping,'__proto__'),true);
+    assert.equal(savedMigration.draft.data_binding.mapping['__proto__'],'material');
+
     await page.getByRole('button',{name:'← Applications',exact:true}).click();
     await page.getByRole('button',{name:'Administration',exact:true}).click();
     await page.getByRole('button',{name:'Diagnostics',exact:true}).click();

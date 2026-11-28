@@ -2,7 +2,7 @@
 
 **Next-Generation Enterprise Platform — Build. Integrate. Automate.**
 
-An independent, self-hosted low-code application studio. Version 0.22.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+An independent, self-hosted low-code application studio. Version 0.22.1 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -186,7 +186,7 @@ Use HTTPS with valid certificates for credentials. Alternatively specify token f
 
 All active environment keys, session cookie, drag/drop identifiers, image and volume identifiers now use NGEP. Existing installations must migrate rather than simply pull this version: the old volume key and environment prefix have changed. The canonical repository is https://github.com/youssefdaoud23/ngep.
 
-For an old running container, including when the checkout or its .env was deleted, clone the new repository in a new directory and run `python3 scripts/migrate_legacy.py`. The script identifies the legacy container using Compose labels, recovers the server settings from container metadata without printing secrets, copies the original database volume to the new Compose volume, and leaves the old container stopped and the original volume intact. It refuses to overwrite an existing .env or target volume. Run `docker compose up -d --build` after migration. Verify the health endpoint and existing applications before removing the old container/volume. If the old container is already absent, recover the original .env from backup or create a new one; do not delete the old volume. For fresh installations without data, use the normal Start instructions. Old users will need to sign in again.
+For a pre-vault original DXP Studio installation (not a general NGEP upgrade or a customized installation with encrypted credentials), including when the checkout or its .env was deleted, clone the new repository in a new directory and run `python3 scripts/migrate_legacy.py`. The script identifies the legacy container using Compose labels, recovers the server settings from container metadata without printing secrets, copies the original database volume to the new Compose volume, and leaves the old container stopped and the original volume intact. It refuses to overwrite an existing .env or target volume. Run `docker compose up -d --build` after migration. Verify the health endpoint and existing applications before removing the old container/volume. If the old container is already absent, recover the original .env from backup or create a new one; do not delete the old volume. For fresh installations without data, use the normal Start instructions. Old users will need to sign in again.
 
 ### AI Provider Manager (0.8.1)
 
@@ -241,13 +241,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-SQLite persists in the named volume ngep-data (normally ngep_ngep-data). Never use docker compose down -v unless you intend to erase all data. To back up, stop the service and archive the volume:
-```sh
-docker compose stop studio
-docker compose run --rm --no-deps --entrypoint python -v "$PWD:/backup" studio -c "import shutil; shutil.copyfile('/data/studio.db','/backup/studio.db.bak')"
-docker compose up -d
-```
-Protect backups as sensitive data. Restore only while stopped, using a validated backup.
+SQLite persists in the named volume ngep-data (normally ngep_ngep-data). Managed credentials also require the separate ngep-vault volume. Never use docker compose down -v unless you intend to erase all data. Before upgrades, follow the verified paired backup and restore procedure in [OPERATIONS.md](OPERATIONS.md); a database-only copy cannot recover managed credentials. PostgreSQL requires its own coordinated backup with the vault and backend identity marker. Keep .env and certificates protected separately. Do not overwrite live volumes with an untested restore.
 
 ## Tests
 
