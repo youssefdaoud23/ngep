@@ -754,6 +754,30 @@ class StudioTest(unittest.TestCase):
             self.request(p+"/submit",{"version":1,"values":{}},csrf,400)
             self.assertEqual(self.request(p+"/submissions"),[])
 
+    def test_literal_multiview_review_and_create(self):
+        from test_migration_bundle import bundle, VIEW
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        payload={"archive_b64":bundle([("A.view.xml",VIEW),("B.view.xml",VIEW)]),"convert_views":True,"name":"Combined fixture"}
+        before=len(self.request("/api/apps"))
+        report=self.request("/api/migration/analyze",payload,csrf)
+        self.assertEqual(report["candidate"]["name"],payload["name"])
+        self.assertEqual(len(report["candidate"]["pages"]),2)
+        self.assertEqual(len(self.request("/api/apps")),before)
+        create={**payload,"confirm":True,"source_sha256":report["source_sha256"]}
+        self.request("/api/migration/create",{**create,"confirm":False},csrf,400)
+        self.request("/api/migration/create",{**create,"archive_b64":bundle([("C.view.xml",VIEW)])},csrf,400)
+        self.request("/api/migration/create",{**create,"convert_views":False},csrf,400)
+        blocked={**payload,"archive_b64":bundle([("A.view.xml",VIEW),("manifest.json","{}")])}
+        r=self.request("/api/migration/analyze",blocked,csrf)
+        self.assertIsNone(r["candidate"])
+        self.request("/api/migration/create",{**blocked,"confirm":True,"source_sha256":r["source_sha256"]},csrf,400)
+        self.assertEqual(len(self.request("/api/apps")),before)
+        result=self.request("/api/migration/create",create,csrf,201)
+        draft=self.request("/api/apps/"+result["id"])
+        self.assertEqual(draft["published"],0)
+        self.assertEqual(draft["draft"],report["candidate"])
+
     def test_zip_migration_inventory_read_only(self):
         from test_migration_bundle import bundle, VIEW
         self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))

@@ -1058,11 +1058,13 @@ class Handler(BaseHTTPRequestHandler):
         if method=="POST" and path in ("/api/migration/analyze","/api/migration/create"):
             body=self.body()
             if "archive_b64" in body:
-                if path.endswith("/create") or "source" in body:raise ValueError("ZIP analysis is read-only and separate from standalone XML conversion")
-                report=migration_bundle.analyze(body["archive_b64"],validate_schema)
-                report["ui5_available"]=False
-                return self.respond(200,report)
-            report=migration_analyzer.analyze(body.get("source"),body.get("name"),validate_schema)
+                if "source" in body:raise ValueError("Choose one source format")
+                convert=body.get("convert_views",False)
+                if path.endswith("/create") and convert is not True:raise ValueError("ZIP inventory is read-only unless literal conversion is explicitly requested")
+                report=migration_bundle.analyze(body["archive_b64"],validate_schema,convert_views=convert,name=body.get("name"))
+            else:
+                if "convert_views" in body:raise ValueError("Literal ZIP conversion requires an archive")
+                report=migration_analyzer.analyze(body.get("source"),body.get("name"),validate_schema)
             if path.endswith("/analyze"):
                 report["ui5_available"]=ui5_assets.available(WEB)
                 return self.respond(200,report)
