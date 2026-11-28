@@ -96,6 +96,10 @@ const assert=require('node:assert/strict');
     await page.getByRole('button',{name:'Run',exact:true}).click();
     await page.getByRole('button',{name:'Load API data',exact:true}).click();
     await page.getByRole('cell',{name:'API material',exact:true}).waitFor();
+    await page.getByRole('button',{name:'← Applications',exact:true}).click();
+    await page.getByRole('button',{name:'Automation',exact:true}).click();
+    await page.getByRole('heading',{name:'Automation',exact:true}).waitFor();
+    await page.getByText('No delivery jobs yet.',{exact:true}).waitFor();
     assert.equal(errors.length,0,errors.join('\n'));
     console.log('Browser designer, preview, publishing and submission PASS');
   } finally { await browser.close(); }

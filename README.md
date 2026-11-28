@@ -1,6 +1,8 @@
-# DXP Studio
+# NGEP Studio
 
-An independent, self-hosted low-code application studio. Version 0.4.0 is a **private-lab prototype**, not production software or Neptune feature parity.
+**Next-Generation Enterprise Platform — Build. Integrate. Automate.**
+
+An independent, self-hosted low-code application studio. Version 0.5.0 is a **private-lab prototype**, not production software or Neptune feature parity.
 
 ## Start
 
@@ -43,7 +45,7 @@ Existing 0.1 drafts automatically open as a single page in the editor; the conve
 2. Open a table to add, edit, or archive records. Edits use revision checks to prevent silent overwrites. Archived records stay in SQLite; recovery UI is not yet provided.
 3. In an application designer, choose Save submissions to table in Properties. Select each input component and map it to a compatible column. Map all required columns before publishing.
 4. Add a Data table component, select a table in its Properties, and preview or run the app to display the latest records.
-5. Publish and submit: the typed record and existing submission history are committed together. An invalid record rolls back both. The submission history retains a link to its structured record. n8n delivery remains best-effort after commit.
+5. Publish and submit: the typed record and existing submission history are committed together. An invalid record rolls back both. The submission history retains a link to its structured record. n8n delivery is queued durably in the same transaction when configured.
 
 Tables are shared among this single administrator's apps. Table definitions are immutable for now (create a new table instead of altering a schema); records have stable IDs. Limit: 100 tables, 30 columns per table, 64 KiB per record, 50 records per list page. The runtime grid is read-only and shows the newest 50; edits and archive are in Database. This is a logical table catalog backed by SQLite JSON records, not an arbitrary SQL designer or external database connector. Existing applications and submissions are preserved through additive startup migrations. Keep a backup before upgrading.
 
@@ -60,9 +62,19 @@ These are examples, not live services. Leave both empty if you do not need exter
 
 Outbound connections are disabled by default, operator-allowlisted, direct IPv4, no redirects, no arbitrary request headers, 64 KiB request and 256 KiB response caps, TLS certificate verification and DNS address pinning. Only approve trusted destinations; approving an origin allows authenticated admins to call paths on it, and its responses may contain sensitive data. HTTP without tokens is available for trusted LAN testing. Credentials use environment aliases, not database or browser storage; there is no secret vault yet. JSON-only, fixed paths/query, no OAuth, dynamic input parameters, pagination or persistent API response cache. Request timeouts are best-effort; not a hardened egress gateway. Existing n8n and LAN binding are unchanged.
 
-## Optional n8n integration
+## NGEP Automation (n8n)
 
-Existing n8n is not changed or bundled. Configure N8N_WEBHOOK_URL in .env to a dedicated **active production webhook** reachable from the DXP container (not localhost inside the container). Use a shared private Docker network or an authenticated HTTPS endpoint. Set N8N_WEBHOOK_TOKEN for a Bearer authorization header if your webhook validates one. Restart with docker compose up -d. Enable workflow delivery in a draft, then publish. Each submission stores a local record and makes one synchronous POST containing app ID, version, submission ID and field values. A delivery failure does not delete the record; it is marked failed. No automatic retries or delivery guarantees yet. Test only with dummy data. The webhook URL and token never reach the browser.
+Existing n8n is not changed or bundled. Configure the existing N8N_WEBHOOK_URL and optional N8N_WEBHOOK_TOKEN for the default target, or add named targets via NGEP_N8N_TARGETS_JSON in .env:
+
+```ini
+NGEP_N8N_TARGETS_JSON='{"orders":{"url":"https://n8n.example.com/webhook/orders","token":"","idempotent":false}}'
+```
+
+Use active production webhooks reachable from the container. Tokens require HTTPS; existing HTTP endpoints without tokens remain supported. Restart Compose. In App Designer enable Send submissions to n8n, select a target and publish. Submissions and their delivery jobs commit atomically; the single-instance worker sends asynchronously with the same legacy JSON payload (app_id, version, submission_id, values) and stable Idempotency-Key header. No credentials or webhook URLs reach the browser. Automation displays targets, job status and attempt history. Manual retry requires confirmation and is available for failed/uncertain/blocked deliveries, up to ten attempts. HTTP 2xx means webhook accepted, not workflow completion. A timeout, HTTP 5xx/408/429 or interrupted send can mean the workflow already executed; never assume failure means no side effects. Automatic retries are OFF unless the operator declares the target idempotent, in which case at most three attempts are made for uncertain responses. Implement deduplication in n8n before enabling that option, using the stable submission ID or idempotency key. A crash during delivery is always marked uncertain on restart. A changed target URL blocks queued jobs until restored. Old synchronous pending deliveries are marked uncertain, not replayed. No n8n API management, editor embedding, inbound webhook trigger or execution-completion reconciliation yet.
+
+### Rename compatibility
+
+The product and Docker image are now NGEP Studio (ngep-studio:local). Existing DXP_* environment keys, dxp-data volume key, SQLite location, service name studio and existing Compose project remain unchanged deliberately. Keep the existing checkout directory and Compose project name; renaming the directory without preserving the project name would create a new volume. The GitHub repository slug remains dxp-studio until its owner renames it in GitHub Settings; the existing clone can continue pulling. After the repository rename, update its origin to the new URL, but do not rename the local directory. No separate installation is required.
 
 ## Update and backup
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.0 — 2026-11-28
+Renamed product to NGEP Studio (Next-Generation Enterprise Platform) and Docker image to ngep-studio:local. Preserved legacy deployment keys and volume identity. Durable n8n submission outbox, named webhook targets, delivery history, manual retry and opt-in idempotent automatic retries. Prior v0.4 full API, Docker and browser checks passed. No change to existing n8n, port or LAN configuration.
+
 ## 0.4.0 — 2026-11-28
 API Designer: reusable immutable REST operations, explicit operator origin allowlist, optional HTTPS bearer token aliases, JSON tester with confirmation for mutations, live GET application component and JSON path selection. Additive SQLite migration and API fixture tests. Fixed explicit accessibility labels on database selectors. Existing configuration and records preserved; outbound APIs disabled unless configured.
 

@@ -5,6 +5,7 @@ from urllib.parse import urlsplit, parse_qs
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from contextlib import contextmanager
 import api_designer
+import automation
 
 DB = os.getenv("DXP_DB", "studio.db")
 USER = os.getenv("DXP_ADMIN_USER", "admin")
@@ -15,8 +16,9 @@ TOKEN = os.getenv("N8N_WEBHOOK_TOKEN", "")
 WEB = Path(__file__).parent / "web"
 try:
     API_ORIGINS, API_TOKENS = api_designer.config()
+    WORKFLOW_TARGETS = automation.configure()
 except ValueError as exc:
-    raise SystemExit("Invalid API configuration: "+str(exc))
+    raise SystemExit("Invalid integration configuration: "+str(exc))
 SESSIONS, ATTEMPTS = {}, {}
 LOCK = threading.Lock()
 LEGACY_TYPES = {"text", "textarea", "number", "checkbox", "heading"}
@@ -79,6 +81,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS api_operations(id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, definition TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS submission_records(submission_id TEXT PRIMARY KEY REFERENCES submissions(id), record_id TEXT NOT NULL UNIQUE REFERENCES data_records(id));
         """)
+        automation.initialize(c)
 
 def validate_schema(value):
     if not isinstance(value, dict): raise ValueError("Invalid schema")
@@ -156,6 +159,10 @@ def validate_schema(value):
         if not isinstance(children,list) or len(children)>MAX_NODES: raise ValueError("Invalid page children")
         clean.append({"id":ident,"label":label,"children":[node(f,1) for f in children]})
     result={**base,"schema_version":2,"pages":clean}
+    if "workflow_target" in value:
+        alias=value["workflow_target"]
+        if not isinstance(alias,str) or not automation.ALIAS.fullmatch(alias): raise ValueError("Invalid workflow target")
+        result["workflow_target"]=alias
     binding=value.get("data_binding")
     if binding is not None:
         if not isinstance(binding,dict): raise ValueError("Invalid data binding")
@@ -280,6 +287,8 @@ def get_operation(c,ident):
     return {"id":row["id"],**json.loads(row["definition"]),"created":row["created"]} if row else None
 
 def check_bindings(c,schema,publishing=False):
+    if publishing and schema.get("workflow") and schema.get("workflow_target","default")!="default" and schema["workflow_target"] not in WORKFLOW_TARGETS:
+        raise ValueError("Workflow target is not configured")
     for node in all_nodes(schema):
         if node["type"]=="api_result":
             ident=node.get("operation_id","")
@@ -305,22 +314,8 @@ def check_bindings(c,schema,publishing=False):
         missing=[col["label"] for col in table["columns"] if col["required"] and col["key"] not in binding["mapping"].values()]
         if missing: raise ValueError("Map required columns: "+", ".join(missing))
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self,*args,**kwargs): return None
-
-def deliver(payload):
-    if not HOOK: return "not_configured"
-    try:
-        headers={"Content-Type":"application/json"}
-        if TOKEN: headers["Authorization"]="Bearer "+TOKEN
-        req=Request(HOOK,data=json.dumps(payload).encode(),headers=headers,method="POST")
-        with build_opener(NoRedirect).open(req,timeout=8) as res:
-            return "delivered" if 200<=res.status<300 else "failed"
-    except Exception:
-        return "failed"
-
 class Handler(BaseHTTPRequestHandler):
-    server_version = "DXP"
+    server_version = "NGEP"
     def respond(self,status,data,ctype="application/json",cookie=None):
         if ctype=="application/json": data=json.dumps(data,allow_nan=False).encode()
         self.send_response(status)
@@ -474,6 +469,26 @@ class Handler(BaseHTTPRequestHandler):
                     c.execute("UPDATE data_records SET values_json=?,revision=revision+1,updated=CURRENT_TIMESTAMP WHERE id=?",(json.dumps(values,ensure_ascii=False),record_id))
                 c.commit()
                 return self.respond(200,{"ok":True,"revision":row["revision"]+1})
+        if method=="GET" and path=="/api/automation/targets":
+            return self.respond(200,[{"alias":alias,"auto_retry":t["auto_retry"]} for alias,t in sorted(WORKFLOW_TARGETS.items())])
+        if method=="GET" and path=="/api/automation/jobs":
+            offset=int(parse_qs(urlsplit(self.path).query).get("offset",["0"])[0])
+            if not 0<=offset<=100000: raise ValueError("Invalid offset")
+            with db() as c: return self.respond(200,automation.list_jobs(c,offset))
+        job_match=re.fullmatch(r"/api/automation/jobs/([a-f0-9]{32})(?:/(retry))?",path)
+        if job_match:
+            job_id,action=job_match.groups()
+            with db() as c:
+                if method=="GET" and not action:
+                    job=automation.job_detail(c,job_id)
+                    return self.respond(200,job) if job else self.respond(404,{"error":"Job not found"})
+                if method=="POST" and action=="retry":
+                    if self.body().get("confirm") is not True: raise ValueError("Confirm retry; upstream may have already executed")
+                    result=automation.retry(c,job_id,WORKFLOW_TARGETS)
+                    if result is None: return self.respond(404,{"error":"Job not found"})
+                    c.commit()
+                    return self.respond(200,{"ok":True})
+            return self.respond(405,{"error":"Method not supported"})
         if path=="/api/apps":
             with db() as c:
                 if method=="GET": return self.respond(200,[dict(r) for r in c.execute("SELECT id,name,published FROM apps ORDER BY name,id")])
@@ -523,18 +538,20 @@ class Handler(BaseHTTPRequestHandler):
                     if not table: raise ValueError("Binding table not found")
                     record_id=insert_record(c,table,{column:values[field] for field,column in binding["mapping"].items()})
                 submission=secrets.token_hex(16)
-                state="pending" if schema["workflow"] else "disabled"
+                state="not_configured" if schema["workflow"] else "disabled"
+                job_id=None
                 c.execute("INSERT INTO submissions(id,app_id,version,values_json,delivery) VALUES(?,?,?,?,?)",(submission,ident,version,json.dumps(values),state))
                 if record_id: c.execute("INSERT INTO submission_records VALUES(?,?)",(submission,record_id))
+                if schema["workflow"]:
+                    state,job_id=automation.enqueue(c,submission,schema.get("workflow_target","default"),WORKFLOW_TARGETS)
+                    c.execute("UPDATE submissions SET delivery=? WHERE id=?",(state,submission))
                 c.commit()
             else: return self.respond(404,{"error":"Not found"})
-        if state=="pending":
-            state=deliver({"app_id":ident,"version":version,"submission_id":submission,"values":values})
-            with db() as c: c.execute("UPDATE submissions SET delivery=? WHERE id=?",(state,submission))
-        return self.respond(201,{"id":submission,"delivery":state,"record_id":record_id})
+        return self.respond(201,{"id":submission,"delivery":state,"record_id":record_id,"job_id":job_id})
 
 if __name__=="__main__":
     if len(PASSWORD)<12 or PASSWORD=="change-me-before-start": raise SystemExit("Set a unique DXP_ADMIN_PASSWORD of at least 12 characters")
     if HOOK and (urlsplit(HOOK).scheme not in ("http","https") or not urlsplit(HOOK).hostname): raise SystemExit("Invalid N8N_WEBHOOK_URL")
     initialize()
+    threading.Thread(target=automation.worker,args=(db,WORKFLOW_TARGETS),daemon=True,name="automation-worker").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.getenv("PORT","8080"))),Handler).serve_forever()

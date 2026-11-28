@@ -8,8 +8,14 @@ class MockAPI(BaseHTTPRequestHandler):
         if self.path=='/redirect':
             self.send_response(302); self.send_header('Location','http://169.254.169.254/'); self.end_headers(); return
         data=json.dumps({'value':[{'name':'Sample'}]}).encode(); self.send_response(200); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data)
+    deliveries=[]
     def do_POST(self):
-        data=self.rfile.read(int(self.headers.get('Content-Length','0'))); self.send_response(201); self.end_headers(); self.wfile.write(data)
+        data=self.rfile.read(int(self.headers.get('Content-Length','0')))
+        if self.path in ("/workflow","/failure"):
+            self.deliveries.append((self.path,self.headers.get("Idempotency-Key"),json.loads(data)))
+        if self.path=="/failure":
+            self.send_response(503); self.end_headers(); return
+        self.send_response(201); self.end_headers(); self.wfile.write(data)
     def log_message(self,*args): pass
 
 class StudioTest(unittest.TestCase):
@@ -24,7 +30,7 @@ class StudioTest(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
         cls.base=f"http://127.0.0.1:{port}"
-        env=dict(os.environ,DXP_DB=str(Path(cls.tmp.name)/"test.db"),DXP_ADMIN_USER="admin",DXP_ADMIN_PASSWORD="test-password-only",PORT=str(port),DXP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",DXP_ALLOWED_NETWORKS="192.168.1.0/24",DXP_API_ALLOWED_ORIGINS=cls.mock_origin,DXP_API_TOKENS_JSON='{"sample":"test-token-only"}')
+        env=dict(os.environ,DXP_DB=str(Path(cls.tmp.name)/"test.db"),DXP_ADMIN_USER="admin",DXP_ADMIN_PASSWORD="test-password-only",PORT=str(port),DXP_SECURE_COOKIE="false",N8N_WEBHOOK_URL="",N8N_WEBHOOK_TOKEN="",DXP_ALLOWED_NETWORKS="192.168.1.0/24",DXP_API_ALLOWED_ORIGINS=cls.mock_origin,DXP_API_TOKENS_JSON='{"sample":"test-token-only"}',NGEP_N8N_TARGETS_JSON=json.dumps({"test":{"url":cls.mock_origin+"/workflow"},"failure":{"url":cls.mock_origin+"/failure"}}))
         cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve().parents[1]/"studio.py")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.addClassCleanup(cls.stop)
@@ -222,5 +228,41 @@ class StudioTest(unittest.TestCase):
         aid=self.request("/api/apps",schema,csrf,201)["id"]
         self.request("/api/apps/"+aid+"/publish",{},csrf)
         self.assertEqual(self.request("/api/apps/"+aid+"/runtime")["schema"]["pages"][0]["children"][0]["operation_id"],oid)
+
+    def test_workflow_outbox(self):
+        self.client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.request("/api/automation/jobs",expected=401)
+        csrf=self.request("/api/login",{"user":"admin","password":"test-password-only"})["csrf"]
+        self.assertEqual({t["alias"] for t in self.request("/api/automation/targets")},{"test","failure"})
+        schema={"name":"Workflow test","schema_version":2,"workflow":True,"workflow_target":"test","pages":[{"id":"page","label":"Page","children":[{"id":"f","type":"text","label":"Value","required":True}]}]}
+        ident=self.request("/api/apps",schema,csrf,201)["id"]
+        p="/api/apps/"+ident
+        self.request(p+"/publish",{},csrf)
+        s=self.request(p+"/submit",{"version":1,"values":{"f":"hello"}},csrf,201)
+        self.assertEqual(s["delivery"],"queued")
+        job="/api/automation/jobs/"+s["job_id"]
+        def wait_for(path,status,attempts):
+            for _ in range(100):
+                j=self.request(path)
+                if j["status"]==status and j["attempts"]==attempts:return j
+                time.sleep(.1)
+            self.fail("Job did not reach "+status)
+        j=wait_for(job,"delivered",1)
+        self.assertEqual(j["history"][0]["outcome"],"delivered")
+        self.assertEqual(self.request(p+"/submissions")[0]["delivery"],"delivered")
+        self.assertIn(("/workflow",s["job_id"],{"app_id":ident,"version":1,"submission_id":s["id"],"values":{"f":"hello"}}),MockAPI.deliveries)
+        self.request(job+"/retry",{"confirm":True},csrf,400)
+        schema["workflow_target"]="failure"
+        self.request(p,schema,csrf);self.request(p+"/publish",{},csrf)
+        s=self.request(p+"/submit",{"version":2,"values":{"f":"again"}},csrf,201)
+        job="/api/automation/jobs/"+s["job_id"]
+        wait_for(job,"uncertain",1)
+        self.request(job+"/retry",{},csrf,400)
+        self.request(job+"/retry",{"confirm":True},csrf)
+        wait_for(job,"uncertain",2)
+        calls=[x for x in MockAPI.deliveries if x[1]==s["job_id"]]
+        self.assertEqual(len(calls),2)
+        self.assertEqual(calls[0],calls[1])
+        self.assertEqual(len(self.request(job)["history"]),2)
 
 if __name__=="__main__": unittest.main()
